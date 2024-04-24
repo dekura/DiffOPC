@@ -578,7 +578,7 @@ def edge_params_merge2mask_slow(edge_params, metadata):
     return binary_mask
 
 
-def edge_params_merge2mask(edge_params, metadata):
+def edge_params_merge2mask_raycast(edge_params, metadata):
     img_shape = metadata["img_shape"]
     polygon_ids = metadata["polygon_ids"]
     width, height = img_shape
@@ -586,6 +586,46 @@ def edge_params_merge2mask(edge_params, metadata):
     binary_mask = binary_mask.float()
     binary_mask.requires_grad_(True)
     return binary_mask
+
+
+def edge_params_merge2mask(edge_params, metadata, mask_param, iter_idx, edge_params_last):
+    # print(f"idx {iter_idx}")
+    # print(f"edge_params[0]:\n {edge_params[0]}")
+    # print(f"edge_params_last[0]:\n {edge_params_last[0]}")
+    img_shape = metadata["img_shape"]
+    polygon_ids = metadata["polygon_ids"]
+    velocities = metadata["velocities"]
+    width, height = img_shape
+    begin = time.time()
+    create_binary_mask_from_diff_edge_params(edge_params, edge_params_last, velocities, mask_param, width, height)
+    print(f"create_binary_mask_from_diff_edge_params time: {time.time() - begin}")
+    begin = time.time()
+    binary_mask = create_binary_mask_from_edge_params(edge_params, polygon_ids, width, height)
+    print(f"create_binary_mask_from_edge_params time: {time.time() - begin}")
+    binary_mask = binary_mask.float()
+    binary_mask.requires_grad_(True)
+    return binary_mask
+
+
+def create_binary_mask_from_diff_edge_params(edge_params, edge_params_last, velocities, mask_param, width, height, device=None):
+    for idx, edge in enumerate(edge_params):
+        if not torch.equal(edge, edge.round()):
+            raise ValueError("Edge is not integer.")
+        sp = edge[:, 0]
+        ep = edge[:, 1]
+        sp_l = edge_params_last[idx][:, 0]
+        ep_l = edge_params_last[idx][:, 1]
+        sv = sp - sp_l
+        # print(torch.norm(sv))
+        sv_n = sv / torch.norm(sv)
+        ev = ep - ep_l
+        ev_n = ev / torch.norm(ev)
+        mask_param[sp[1].int(), sp[0].int()] = 1
+        mask_param[ep[1].int(), ep[0].int()] = 0
+        # print(torch.norm(ev))
+        # print(f"sv_n: {sv_n}, ev_n: {ev_n}")
+        # print(f"velocities[{idx}]: {velocities[idx]}")
+        # break
 
 
 def create_binary_mask_from_edge_params(edge_params, polygon_ids, width, height, device=None):

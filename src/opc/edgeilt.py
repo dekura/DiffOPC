@@ -144,11 +144,11 @@ class StraightThroughEstimator(torch.autograd.Function):
 
 class Binarize(torch.autograd.Function):
     @staticmethod
-    def forward(ctx, edge_params, metadata, iter_idx):
+    def forward(ctx, edge_params, metadata, iter_idx, mask_param, edge_params_last):
         # begin = time.time()
         ctx.metadata_param = metadata
         ctx.iter_idx = iter_idx
-        binary_mask = edge_params_merge2mask(edge_params, metadata)
+        binary_mask = edge_params_merge2mask(edge_params, metadata, mask_param, iter_idx, edge_params_last)
         ctx.save_for_backward(edge_params)
         # print(f"Binarize forward time: {time.time() - begin:.2f}s")
         return binary_mask
@@ -167,7 +167,7 @@ class Binarize(torch.autograd.Function):
         average_values = average_values.view(-1, 1, 1)
         grad_edge_params = average_values * velocities
         # print(f"Binarize backward time: {time.time() - begin:.2f}s")
-        return grad_edge_params, None, None
+        return grad_edge_params, None, None, None, None
 
 
 class EdgeMerger(torch.autograd.Function):
@@ -188,10 +188,10 @@ class EdgeILT(nn.Module):
         super().__init__()
         self._lithosim = lithosim
 
-    def forward(self, edge_params, metadata, iter_idx):
+    def forward(self, edge_params, metadata, iter_idx, mask_param, edge_params_last):
         edge_params = StraightThroughEstimator.apply(edge_params)
         edge_params = EdgeMerger.apply(edge_params, metadata)
-        mask = Binarize.apply(edge_params, metadata, iter_idx)
+        mask = Binarize.apply(edge_params, metadata, iter_idx, mask_param, edge_params_last)
         mask.retain_grad()
         printedNom, printedMax, printedMin = self._lithosim(mask)
         return mask, printedNom, printedMax, printedMin, edge_params
@@ -317,12 +317,19 @@ class EdgeILTSolver:
             device=edge_params.device,
         )
         # kernelCurv = None
-
+        mask_param = target.clone().detach()
         # =========================================================================
         # OPC loop
         # =========================================================================
+        edge_params_clone = None
         for idx in range(self._config["Iterations"]):
-            mask, printedNom, printedMax, printedMin, edge_params_clone = self._edgeILT(edge_params, metadata, idx)
+            if idx == 0:
+                edge_params_last = edge_params.clone().detach()
+            else:
+                edge_params_last = edge_params_clone.clone().detach()
+            mask, printedNom, printedMax, printedMin, edge_params_clone = self._edgeILT(
+                edge_params, metadata, idx, mask_param, edge_params_last
+            )
             loss, l2loss, pvband, _, _ = self.cal_loss(target, printedNom, printedMax, printedMin, kernelCurv=kernelCurv)
 
             if self._config["VISUAL_DEBUG"]:

@@ -1,11 +1,11 @@
-Iterations: 65
+Iterations: 60
 TargetDensity: 0.225
 SigmoidSteepness: 4.0
 WeightEPE: 0.5
 WeightL2: 1.0
 WeightPVBL2: 0.9
 WeightPVBand: 0.0
-StepSize: 1
+StepSize: 2
 
 OPT: "adam" # 'adam' or 'sgd'
 
@@ -15,15 +15,15 @@ OffsetX: 512
 OffsetY: 512
 ILTSizeX: 1024
 ILTSizeY: 1024
-SEG_LENGTH: 60
+SEG_LENGTH: 80
 DownScale: 1
 
 # SRAF parameters
 IsInsertSRAF: true
 SRAF_FORBIDDEN: 40
-SRAF_ITERATIONS: 65
-SRAF_threshold_min: 0.2
+SRAF_ITERATIONS: 80
 SRAF_contour_area: 400
+SRAF_threshold_min: 0.2
 SRAF_min_contour_wh_rule: 40
 SRAF_initial_sraf_wh: 60
 

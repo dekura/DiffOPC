@@ -29,7 +29,7 @@ class Initializer:
         pass
 
 
-def segs2metadata(seg_params, start_polygon_id, device):
+def segs2metadata(seg_params, start_polygon_id, corner_vel_scale, device):
     edge_params = []
     polygon_ids = []
     direction_vectors = []
@@ -48,6 +48,9 @@ def segs2metadata(seg_params, start_polygon_id, device):
             corner_ids.append(corner)
             # proceed to calculate the velocity
             velocity = right_perpendicular_unit_vector(seg["direction"])
+            if "C" in seg["type"]:
+                velocity = corner_vel_scale * velocity
+            # print(velocity)
             if not is_clockwise:
                 velocity = -velocity
             velocity = torch.stack([velocity, velocity], dim=0)
@@ -77,6 +80,7 @@ class SegmentsInitTorch(Initializer):
         offsetY,
         seg_length,
         sraf_forbidden,
+        corner_vel_scale,
         device,
         dtype=REALTYPE,
         start_segment_id=0,
@@ -89,7 +93,7 @@ class SegmentsInitTorch(Initializer):
         seg_params = segment_polygon_edges_with_labels(target_edges, seg_length, start_segment_id=start_segment_id)
 
         edge_params, polygon_ids, direction_vectors, velocities, corner_ids, epe_points, seg_types = segs2metadata(
-            seg_params, start_polygon_id=start_polygon_id, device=self.device
+            seg_params, start_polygon_id=start_polygon_id, corner_vel_scale=corner_vel_scale, device=self.device
         )
         shape = (sizeX, sizeY)
         assert polygon_ids.shape[0] == edge_params.shape[0]

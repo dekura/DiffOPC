@@ -7,6 +7,7 @@ offset_x: ${opc.OffsetX}
 offset_y: ${opc.OffsetY}
 seg_length: ${opc.SEG_LENGTH}
 sraf_forbidden: ${opc.SRAF_FORBIDDEN}
+corner_vel_scale: ${opc.corner_vel_scale}
 start_idx: 1
 end_idx: 10
 down_scale: 1

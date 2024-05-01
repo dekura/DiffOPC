@@ -113,42 +113,36 @@ def get_avg_grad(edge, grad_output):
 
 def save_masks(all_masks, save_dir, case_id):
     os.makedirs(save_dir, exist_ok=True)
-    fig, axs = plt.subplots(2, 4, figsize=(20, 12))
-    if len(all_masks) >= 8:
-        all_masks = all_masks[-8:]
-    for i, ax in enumerate(axs.flat):
-        if i < len(all_masks):
-            ax.imshow(all_masks[i]["mask"])
-            ax.set_title(f"Iteration {all_masks[i]['iteration']}")
-    plt.tight_layout()
-    plt.savefig(f"{str(save_dir)}/EdgeILT_M1_test{case_id}_mask.png", dpi=300)
+    # fig, axs = plt.subplots(2, 4, figsize=(20, 12))
+    # if len(all_masks) >= 8:
+    #     all_masks = all_masks[-8:]
+    # for i, ax in enumerate(axs.flat):
+    #     if i < len(all_masks):
+    #         ax.imshow(all_masks[i]["mask"])
+    #         ax.set_title(f"Iteration {all_masks[i]['iteration']}")
+    # plt.tight_layout()
+    # plt.savefig(f"{str(save_dir)}/EdgeILT_M1_test{case_id}_mask.png", dpi=300)
 
     for m in all_masks:
-        plt.imsave(
-            f"{str(save_dir)}/EdgeILT_test{case_id}_mask_{m['iteration']}.png",
-            m["mask"],
-            dpi=300,
-        )
+        plt.imsave(f"{str(save_dir)}/EdgeILT_test{case_id}_mask_{m['iteration']}.png", m["mask"], dpi=300, cmap="gray")
+    plt.close()
 
 
 def save_wafers(all_wafers, save_dir, case_id):
     os.makedirs(save_dir, exist_ok=True)
-    fig, axs = plt.subplots(2, 4, figsize=(20, 12))
-    if len(all_wafers) >= 8:
-        all_wafers = all_wafers[-8:]
-    for i, ax in enumerate(axs.flat):
-        if i < len(all_wafers):
-            ax.imshow(all_wafers[i]["wafer"])
-            ax.set_title(f"Iteration {all_wafers[i]['iteration']}")
-    plt.tight_layout()
-    plt.savefig(f"{str(save_dir)}/EdgeILT_M1_test{case_id}_wafer.png", dpi=300)
+    # fig, axs = plt.subplots(2, 4, figsize=(20, 12))
+    # if len(all_wafers) >= 8:
+    #     all_wafers = all_wafers[-8:]
+    # for i, ax in enumerate(axs.flat):
+    #     if i < len(all_wafers):
+    #         ax.imshow(all_wafers[i]["wafer"])
+    #         ax.set_title(f"Iteration {all_wafers[i]['iteration']}")
+    # plt.tight_layout()
+    # plt.savefig(f"{str(save_dir)}/EdgeILT_M1_test{case_id}_wafer.png", dpi=300)
 
     for m in all_wafers:
-        plt.imsave(
-            f"{str(save_dir)}/EdgeILT_test{case_id}_wafer_{m['iteration']}.png",
-            m["wafer"],
-            dpi=300,
-        )
+        plt.imsave(f"{str(save_dir)}/EdgeILT_test{case_id}_wafer_{m['iteration']}.png", m["wafer"], dpi=300, cmap="gray")
+    plt.close()
 
 
 class StraightThroughEstimator(torch.autograd.Function):
@@ -297,19 +291,7 @@ class EdgeILTSolver:
         pvbl2 = func.mse_loss(printedMax, target, reduction="sum") + func.mse_loss(printedMin, target, reduction="sum")
         pvbloss = func.mse_loss(printedMax, printedMin, reduction="sum")
         pvband = torch.sum((printedMax >= self._config["TargetDensity"]) != (printedMin >= self._config["TargetDensity"]))
-        if kernelCurv is not None:
-            curvature = func.conv2d(printedNom[None, None, :, :], kernelCurv[None, None, :, :])[0, 0]
-            losscurv = func.mse_loss(curvature, torch.zeros_like(curvature), reduction="sum")
-            loss = (
-                self._config["WeightL2"] * l2loss
-                + self._config["WeightPVBL2"] * pvbl2
-                + self._config["WeightPVBand"] * pvbloss
-                + 2e2 * losscurv
-            )
-        else:
-            loss = (
-                self._config["WeightL2"] * l2loss + self._config["WeightPVBL2"] * pvbl2 + self._config["WeightPVBand"] * pvbloss
-            )
+        loss = self._config["WeightL2"] * l2loss + self._config["WeightPVBL2"] * pvbl2 + self._config["WeightPVBand"] * pvbloss
         return loss, l2loss, pvband, pvbl2, pvbloss
 
     def cal_epe_loss(self, target, printedNom, metadata):
@@ -345,6 +327,7 @@ class EdgeILTSolver:
             opt = optim.SGD([edge_params], lr=self._config["StepSize"])
         else:
             opt = optim.Adam([edge_params], lr=self._config["StepSize"])
+            # opt = optim.LBFGS([edge_params], lr=self._config["StepSize"])
 
         # Optimization process
         lossMin, l2Min, pvbMin = 1e12, 1e12, 1e12
@@ -368,9 +351,10 @@ class EdgeILTSolver:
         for idx in range(self._config["Iterations"]):
             mask, printedNom, printedMax, printedMin, edge_params_clone = self._edgeILT(edge_params, metadata, idx, sraf_image)
             loss, l2loss, pvband, _, _ = self.cal_loss(target, printedNom, printedMax, printedMin, kernelCurv=kernelCurv)
+            epe_loss = self.cal_epe_loss(target, printedNom, metadata) * self._config["WeightEPE"]
             if self._config["EPELoss"]:
-                epe_loss = self.cal_epe_loss(target, printedNom, metadata) * self._config["WeightEPE"]
                 loss += epe_loss
+            # loss = epe_loss
 
             if self._config["VISUAL_DEBUG"]:
                 if idx % 30 == 0:
@@ -381,12 +365,12 @@ class EdgeILTSolver:
                     all_masks.append({"mask": mask_cpu, "iteration": idx})
                     all_wafers.append({"wafer": binary_nom, "iteration": idx})
 
-            if not self._config["IsInsertSRAF"]:
-                if bestParams is None or bestMask is None or loss < lossMin:
-                    lossMin, l2Min, pvbMin = loss, l2loss, pvband
-                    bestParams = edge_params_clone
-                    bestMask = mask.detach().clone()
-                    bestMaskIter = idx
+            # if not self._config["IsInsertSRAF"]:
+            if bestParams is None or bestMask is None or loss < lossMin:
+                lossMin, l2Min, pvbMin = loss, l2loss, pvband
+                bestParams = edge_params_clone
+                bestMask = mask.detach().clone()
+                bestMaskIter = idx
 
             if verbose:
                 print(f"[OPC Iteration {idx}]: L2 = {l2loss.item():.0f}; PVBand: {pvband.item():.0f}")
@@ -398,16 +382,23 @@ class EdgeILTSolver:
         # Visual Debug
         if self._config["VISUAL_DEBUG"]:
             report_dir = f"report_{self._config['DownScale']}x"
-            if self._config["DownScale"] != 1:
-                down_dir = f"down{self._config['DownScale']}x"
-                save_dir = f"./tmp/{report_dir}/{down_dir}/M1_test{case_id}"
-            else:
-                save_dir = f"./tmp/{report_dir}/M1_test{case_id}"
+            # if self._config["DownScale"] != 1:
+            down_dir = f"down{self._config['DownScale']}x_seg{self._config['SEG_LENGTH']}"
+            # print(f"down_dir: {down_dir}")
+            save_dir = f"./tmp/{report_dir}/{down_dir}_{self._config['corner_vel_scale']}/M1_test{case_id}"
+            # else:
+            # save_dir = f"./tmp/{report_dir}/M1_test{case_id}"
             os.makedirs(save_dir, exist_ok=True)
-            all_masks.append({"mask": bestMask.cpu().numpy(), "iteration": bestMaskIter})
+            # all_masks.append({"mask": bestMask.cpu().numpy(), "iteration": bestMaskIter})
             print(f"Saving masks to {save_dir}")
             save_masks(all_masks, f"{save_dir}/mask", case_id)
-            save_wafers(all_wafers, f"{save_dir}/wafer", case_id)
+            # save_wafers(all_wafers, f"{save_dir}/wafer", case_id)
+            best_masks = [{"mask": bestMask.cpu().numpy(), "iteration": bestMaskIter}]
+            save_masks(best_masks, f"{save_dir}/best", case_id)
+            torch.save(bestParams, f"{save_dir}/best/best_params.pt")
+            # save_dir = f"{save_dir}/best"
+            # os.makedirs(save_dir, exist_ok=True)
+            # best_masks = [bestMask.]
 
         return l2Min, pvbMin, bestParams, bestMask, bestMaskIter
 

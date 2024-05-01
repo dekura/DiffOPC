@@ -18,6 +18,7 @@ class Iccad13Dataset(Dataset):
         start_idx: int,
         end_idx: int,
         down_scale: int,
+        corner_vel_scale: float,
         device: torch.device,
     ):
         self.data_dir = data_dir
@@ -31,6 +32,7 @@ class Iccad13Dataset(Dataset):
         self.end_idx = end_idx
         self.down_scale = down_scale
         self.device = device
+        self.corner_vel_scale = corner_vel_scale
 
     def __len__(self):
         return self.end_idx - self.start_idx + 1
@@ -48,6 +50,7 @@ class Iccad13Dataset(Dataset):
             self.offset_y,
             self.seg_length,
             self.sraf_forbidden,
+            self.corner_vel_scale,
             self.device,
         )
         return target, edge_params, metadata, data_idx

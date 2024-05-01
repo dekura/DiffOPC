@@ -28,7 +28,7 @@ SRAF_min_contour_wh_rule: 40
 SRAF_initial_sraf_wh: 60
 
 # Debug parameters
-VISUAL_DEBUG: 0
+VISUAL_DEBUG: 1
 VERBOSE: 0
 
 Evaluation: 1

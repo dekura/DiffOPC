@@ -113,22 +113,24 @@ def get_avg_grad(edge, grad_output):
 
 def save_masks(all_masks, save_dir, case_id):
     os.makedirs(save_dir, exist_ok=True)
-    fig, axs = plt.subplots(2, 4, figsize=(20, 12))
-    if len(all_masks) >= 8:
-        all_masks = all_masks[-8:]
-    for i, ax in enumerate(axs.flat):
-        if i < len(all_masks):
-            ax.imshow(all_masks[i]["mask"])
-            ax.set_title(f"Iteration {all_masks[i]['iteration']}")
-    plt.tight_layout()
-    plt.savefig(f"{str(save_dir)}/EdgeILT_M1_test{case_id}_mask.png", dpi=300)
+    # fig, axs = plt.subplots(2, 4, figsize=(20, 12))
+    # if len(all_masks) >= 8:
+    #     all_masks = all_masks[-8:]
+    # for i, ax in enumerate(axs.flat):
+    #     if i < len(all_masks):
+    #         ax.imshow(all_masks[i]["mask"])
+    #         ax.set_title(f"Iteration {all_masks[i]['iteration']}")
+    # plt.tight_layout()
+    # plt.savefig(f"{str(save_dir)}/EdgeILT_M1_test{case_id}_mask.png", dpi=300)
 
     for m in all_masks:
         plt.imsave(
             f"{str(save_dir)}/EdgeILT_test{case_id}_mask_{m['iteration']}.png",
             m["mask"],
             dpi=300,
+            cmap="gray",
         )
+    plt.close()
 
 
 class StraightThroughEstimator(torch.autograd.Function):
@@ -392,14 +394,17 @@ class EdgeILTSolver:
         # Visual Debug
         if self._config["VISUAL_DEBUG"]:
             report_dir = "report_sraf" if self._config["IsInsertSRAF"] else "report"
-            if self._config["DownScale"] != 1:
-                down_dir = f"down{self._config['DownScale']}x"
-                save_dir = f"./tmp/{report_dir}/{down_dir}/M1_test{case_id}"
-            else:
-                save_dir = f"./tmp/{report_dir}/M1_test{case_id}"
-            all_masks.append({"mask": bestMask.cpu().numpy(), "iteration": bestMaskIter})
+            # if self._config["DownScale"] != 1:
+            down_dir = f"down{self._config['DownScale']}x_seg{self._config['SEG_LENGTH']}_iter{self._config['Iterations']}"
+            save_dir = f"./tmp/{report_dir}/{down_dir}/M1_test{case_id}"
+            # else:
+            # save_dir = f"./tmp/{report_dir}/M1_test{case_id}"
+            # all_masks.append({"mask": bestMask.cpu().numpy(), "iteration": bestMaskIter})
             print(f"Saving masks to {save_dir}")
-            save_masks(all_masks, save_dir, case_id)
+            save_masks(all_masks, f"{save_dir}/mask", case_id)
+            best_masks = [{"mask": bestMask.cpu().numpy(), "iteration": bestMaskIter}]
+            save_masks(best_masks, f"{save_dir}/best", case_id)
+            torch.save(bestParams, f"{save_dir}/best/best_params.pt")
 
         return l2Min, pvbMin, bestParams, bestMask, bestMaskIter
 

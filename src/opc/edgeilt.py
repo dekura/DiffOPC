@@ -1,9 +1,11 @@
 import os
 import sys
+import copy
 
 sys.path.append(".")
 import time
 from pathlib import Path
+import pickle
 
 import cv2
 import numpy as np
@@ -152,7 +154,6 @@ class Binarize(torch.autograd.Function):
         ctx.iter_idx = iter_idx
         binary_mask = edge_params_merge2mask(edge_params, metadata)
         ctx.save_for_backward(edge_params)
-        # print(f"Binarize forward time: {time.time() - begin:.2f}s")
         return binary_mask
 
     @staticmethod
@@ -265,12 +266,14 @@ class EdgeILTSolver:
             sraf_direction_vectors,
             sraf_velocities,
             sraf_corner_ids,
+            seg_types
         ) = segs2metadata(sraf_seg_params, start_polygon_id=start_polygon_id, device=self._device)
         new_edge_params = torch.cat([edge_params, sraf_edge_params], dim=0)
         metadata["polygon_ids"] = torch.cat([metadata["polygon_ids"], sraf_polygon_ids], dim=0)
         metadata["direction_vectors"] = torch.cat([metadata["direction_vectors"], sraf_direction_vectors], dim=0)
         metadata["velocities"] = torch.cat([metadata["velocities"], sraf_velocities], dim=0)
         metadata["corner_ids"] = torch.cat([metadata["corner_ids"], sraf_corner_ids], dim=0)
+        metadata["seg_types"] = metadata["seg_types"] + seg_types
         return new_edge_params, metadata
 
     def cal_loss(self, target, printedNom, printedMax, printedMin, kernelCurv=None):
@@ -295,6 +298,18 @@ class EdgeILTSolver:
 
     def solve(self, target, edge_params, metadata, case_id=1, seg_length=60, curv=None, verbose=0):
         # Initialize
+        # save the initial edge_params and metadata
+        report_dir = "report_sraf" if self._config["IsInsertSRAF"] else "report"
+        down_dir = f"down{self._config['DownScale']}x_seg{self._config['SEG_LENGTH']}_iter{self._config['Iterations']}"
+        save_dir = f"./tmp/{report_dir}/{down_dir}/M1_test{case_id}"
+        os.makedirs(save_dir, exist_ok=True)
+        # torch.save(edge_params.clone().detach().cpu(), f"{save_dir}/edge_params_initial.pt")
+        meta_copy = copy.deepcopy(metadata)
+        for key in meta_copy:
+            print(key)
+            if isinstance(meta_copy[key], torch.Tensor):
+                meta_copy[key] = meta_copy[key].cpu()
+        pickle.dump(meta_copy, open(f"{save_dir}/metadata_initial.pkl", "wb"))
 
         # Optimizer
         if self._config["OPT"] == "sgd":
@@ -326,6 +341,25 @@ class EdgeILTSolver:
         for idx in range(self._config["Iterations"]):
             mask, printedNom, printedMax, printedMin, edge_params_clone = self._edgeILT(edge_params, metadata, idx)
             loss, l2loss, pvband, _, _ = self.cal_loss(target, printedNom, printedMax, printedMin, kernelCurv=kernelCurv)
+
+            os.makedirs(f"{save_dir}/opc_iters", exist_ok=True)
+            # torch.save(edge_params_clone.clone().detach().cpu(), f"{save_dir}/opc_iters/edge_params_{idx}.pt")
+            mask_cpu = mask.clone().detach().cpu().numpy()
+            plt.imsave(f"{save_dir}/opc_iters/mask_{idx}.png", mask_cpu, cmap="gray")
+            plt.close()
+
+            binaryNom = torch.zeros_like(printedNom)
+            binaryNom[printedNom >= 0.5] = 1
+            binaryNom_cpu = binaryNom.clone().detach().cpu().numpy()
+            os.makedirs(f"{save_dir}/wafer_iters", exist_ok=True)
+            caption = f"Iter {idx}: L2 = {l2loss.item():.0f}; PVBand = {pvband.item():.0f}"
+            fig, ax = plt.subplots()
+            ax.imshow(binaryNom_cpu, cmap="gray")
+            text_y_position = binaryNom_cpu.shape[0] - 100  # Adjust this value as needed
+            ax.text(100, text_y_position, caption, color='white', fontsize=12)
+            ax.axis('off')
+            plt.savefig(f"{save_dir}/wafer_iters/printedNom_{idx}.png", bbox_inches='tight', pad_inches=0)
+            plt.close(fig)
 
             if self._config["VISUAL_DEBUG"]:
                 if idx % 40 == 0:
@@ -362,6 +396,14 @@ class EdgeILTSolver:
         # SRAF loop
         if self._config["IsInsertSRAF"] and (new_edge_params is not None):
             new_edge_params = new_edge_params.detach().clone().requires_grad_(True)
+            # torch.save(new_edge_params.clone().detach().cpu(), f"{save_dir}/sraf_edge_params_initial.pt")
+            meta_copy = copy.deepcopy(new_metadata)
+            for key in meta_copy:
+                print(key)
+                if isinstance(meta_copy[key], torch.Tensor):
+                    meta_copy[key] = meta_copy[key].cpu()
+            pickle.dump(meta_copy, open(f"{save_dir}/sraf_metadata_initial.pkl", "wb"))
+
             if self._config["OPT"] == "sgd":
                 opt = optim.SGD([new_edge_params], lr=self._config["StepSize"])
             else:
@@ -372,6 +414,25 @@ class EdgeILTSolver:
                     new_edge_params, new_metadata, idx
                 )
                 loss, l2loss, pvband, _, _ = self.cal_loss(target, printedNom, printedMax, printedMin, kernelCurv=kernelCurv)
+
+                os.makedirs(f"{save_dir}/sraf_iters", exist_ok=True)
+                # torch.save(new_edge_params.clone().detach().cpu(), f"{save_dir}/sraf_iters/sraf_edge_params_{idx}.pt")
+                mask_cpu = mask.clone().detach().cpu().numpy()
+                plt.imsave(f"{save_dir}/sraf_iters/sraf_mask_{idx}.png", mask_cpu, cmap="gray")
+                plt.close()
+
+                binaryNom = torch.zeros_like(printedNom)
+                binaryNom[printedNom >= 0.5] = 1
+                binaryNom_cpu = binaryNom.clone().detach().cpu().numpy()
+                os.makedirs(f"{save_dir}/sraf_wafer_iters", exist_ok=True)
+                caption = f"Iter {idx}: L2 = {l2loss.item():.0f}; PVBand = {pvband.item():.0f}"
+                fig, ax = plt.subplots()
+                ax.imshow(binaryNom_cpu, cmap="gray")
+                text_y_position = binaryNom_cpu.shape[0] - 100  # Adjust this value as needed
+                ax.text(100, text_y_position, caption, color='white', fontsize=12)
+                ax.axis('off')
+                plt.savefig(f"{save_dir}/sraf_wafer_iters/printedNom_{idx}.png", bbox_inches='tight', pad_inches=0)
+                plt.close(fig)
 
                 if self._config["VISUAL_DEBUG"]:
                     if idx % 20 == 0:
@@ -390,11 +451,12 @@ class EdgeILTSolver:
                 opt.zero_grad()
                 loss.backward()
                 opt.step()
+        os.makedirs(f"{save_dir}/best", exist_ok=True)
+        # torch.save(bestParams, f"{save_dir}/best/sraf_best_params.pt")
 
         # Visual Debug
         if self._config["VISUAL_DEBUG"]:
             report_dir = "report_sraf" if self._config["IsInsertSRAF"] else "report"
-            # if self._config["DownScale"] != 1:
             down_dir = f"down{self._config['DownScale']}x_seg{self._config['SEG_LENGTH']}_iter{self._config['Iterations']}"
             save_dir = f"./tmp/{report_dir}/{down_dir}/M1_test{case_id}"
             # else:
@@ -404,7 +466,7 @@ class EdgeILTSolver:
             save_masks(all_masks, f"{save_dir}/mask", case_id)
             best_masks = [{"mask": bestMask.cpu().numpy(), "iteration": bestMaskIter}]
             save_masks(best_masks, f"{save_dir}/best", case_id)
-            torch.save(bestParams, f"{save_dir}/best/best_params.pt")
+            # torch.save(bestParams, f"{save_dir}/best/best_params.pt")
 
         return l2Min, pvbMin, bestParams, bestMask, bestMaskIter
 

@@ -222,12 +222,15 @@ def get_sraf_edges(
     masked_grad_minus = torch.zeros_like(masked_grad_map)
     masked_grad_minus[masked_grad_map < 0] = masked_grad_map[masked_grad_map < 0]
     masked_grad_minus = -masked_grad_minus
+    save_dir = "./tmp/report_sraf/down1x_seg60_iter60/M1_test8"
+    torch.save(masked_grad_minus.clone().detach().cpu(), f"{save_dir}/masked_grad_minus.pt")
     grad_image = torch.zeros_like(masked_grad_minus)
     masked_grad_max = masked_grad_minus.max()
     max_indices = (masked_grad_minus >= (threshold_min) * masked_grad_max) & (
         masked_grad_minus <= (threshold_max) * masked_grad_max
     )
     grad_image[max_indices] = 1
+    torch.save(grad_image.clone().detach().cpu(), f"{save_dir}/grad_image.pt")
     sraf_contours = marching_squares(grad_image)
     sraf_edges = []
     for contour in sraf_contours:

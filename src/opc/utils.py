@@ -1,8 +1,9 @@
 import os
 import sys
-
+import copy
 sys.path.append(".")
 import math
+import pickle
 import multiprocessing as mp
 from itertools import groupby
 
@@ -1267,6 +1268,14 @@ def edge_params2forbidden(edge_params, metadata):
     quantized_edge_params = torch.round(edge_params)
     forbidden_edge_params = quantized_edge_params + velocities * sraf_forbidden_range
     forbidden_edge_params = adjust_corner_edge_params(forbidden_edge_params, metadata)
+    save_dir = "./tmp/report_sraf/down1x_seg60_iter60/M1_test8"
+    torch.save(forbidden_edge_params, f"{save_dir}/forbidden_edge_params.pt")
+    meta_copy = copy.deepcopy(metadata)
+    for key in meta_copy:
+        print(key)
+        if isinstance(meta_copy[key], torch.Tensor):
+            meta_copy[key] = meta_copy[key].cpu()
+    pickle.dump(meta_copy, open(f"{save_dir}/forbidden_metadata.pkl", "wb"))
     forbidden_mask = edge_params_merge2mask(forbidden_edge_params, metadata)
     return forbidden_mask, forbidden_edge_params
 

@@ -15,7 +15,7 @@ OffsetX: 512
 OffsetY: 512
 ILTSizeX: 1024
 ILTSizeY: 1024
-SEG_LENGTH: 80
+SEG_LENGTH: 60
 DownScale: 1
 
 # SRAF parameters

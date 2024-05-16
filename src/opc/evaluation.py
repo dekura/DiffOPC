@@ -66,7 +66,7 @@ class Basic:
         return mask, binaryNom
 
 
-EPE_CONSTRAINT = 15
+EPE_CONSTRAINT = 1
 EPE_CHECK_INTERVEL = 40
 MIN_EPE_CHECK_LENGTH = 80
 EPE_CHECK_START_INTERVEL = 40
@@ -285,53 +285,58 @@ class EPEChecker:
 
 
 import cv2
-from adabox import proc, tools
+# from adabox import proc, tools
 
 
-class ShotCounter:
-    def __init__(
-        self,
-        litho: LithoSim,
-        device: torch.device,
-        thresh=0.5,
-    ):
-        self._litho = litho
-        self._thresh = thresh
-        self._device = device
+# class ShotCounter:
+#     def __init__(
+#         self,
+#         litho: LithoSim,
+#         device: torch.device,
+#         thresh=0.5,
+#     ):
+#         self._litho = litho
+#         self._thresh = thresh
+#         self._device = device
 
-    def run(self, mask, target=None, scale=1, shape=(512, 512)):
-        if not isinstance(mask, torch.Tensor):
-            mask = torch.tensor(mask, dtype=REALTYPE, device=self._device)
-        image = torch.nn.functional.interpolate(mask[None, None, :, :], size=shape, mode="nearest")[0, 0]
-        image = image.detach().cpu().numpy().astype(np.uint8)
-        comps, labels, stats, centroids = cv2.connectedComponentsWithStats(image)
-        rectangles = []
-        for label in range(1, comps):
-            pixels = []
-            for idx in range(labels.shape[0]):
-                for jdx in range(labels.shape[1]):
-                    if labels[idx, jdx] == label:
-                        pixels.append([idx, jdx, 0])
-            pixels = np.array(pixels)
-            x_data = np.unique(np.sort(pixels[:, 0]))
-            y_data = np.unique(np.sort(pixels[:, 1]))
-            if x_data.shape[0] == 1 or y_data.shape[0] == 1:
-                rectangles.append(tools.Rectangle(x_data.min(), x_data.max(), y_data.min(), y_data.max()))
-                continue
-            (rects, sep) = proc.decompose(pixels, 4)
-            rectangles.extend(rects)
-        return len(rectangles)
+#     def run(self, mask, target=None, scale=1, shape=(512, 512)):
+#         if not isinstance(mask, torch.Tensor):
+#             mask = torch.tensor(mask, dtype=REALTYPE, device=self._device)
+#         image = torch.nn.functional.interpolate(mask[None, None, :, :], size=shape, mode="nearest")[0, 0]
+#         image = image.detach().cpu().numpy().astype(np.uint8)
+#         comps, labels, stats, centroids = cv2.connectedComponentsWithStats(image)
+#         rectangles = []
+#         for label in range(1, comps):
+#             pixels = []
+#             for idx in range(labels.shape[0]):
+#                 for jdx in range(labels.shape[1]):
+#                     if labels[idx, jdx] == label:
+#                         pixels.append([idx, jdx, 0])
+#             pixels = np.array(pixels)
+#             x_data = np.unique(np.sort(pixels[:, 0]))
+#             y_data = np.unique(np.sort(pixels[:, 1]))
+#             if x_data.shape[0] == 1 or y_data.shape[0] == 1:
+#                 rectangles.append(tools.Rectangle(x_data.min(), x_data.max(), y_data.min(), y_data.max()))
+#                 continue
+#             (rects, sep) = proc.decompose(pixels, 4)
+#             rectangles.extend(rects)
+#         return len(rectangles)
 
 
 def evaluate(mask, target, litho, device, scale=1, shots=False, verbose=False):
     test = Basic(litho=litho, thresh=0.5, device=device)
     epeCheck = EPEChecker(litho=litho, thresh=0.5, device=device)
-    shotCount = ShotCounter(litho=litho, thresh=0.5, device=device)
+    if shots:
+        # shotCount = ShotCounter(litho=litho, thresh=0.5, device=device)
+        shotCount = None
 
     l2, pvb = test.run(mask, target, scale=scale)
     epeIn, epeOut = epeCheck.run(mask, target, scale=scale)
     epe = epeIn + epeOut
-    nshot = shotCount.run(mask, shape=(512, 512)) if shots else -1
+    if shots:
+        nshot = shotCount.run(mask, shape=(512, 512))
+    else:
+        nshot = -1
     if verbose:
         print(f"[{maskfile}]: L2 {l2:.0f}; PVBand {pvb:.0f}; EPE {epe:.0f}; Shot: {nshot:.0f}")
 

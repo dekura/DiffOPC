@@ -29,12 +29,19 @@ class Initializer:
         pass
 
 
-def segs2metadata(seg_params, start_polygon_id, device):
+def segs2metadata(seg_params, vertices, start_polygon_id, device):
     edge_params = []
     polygon_ids = []
     direction_vectors = []
     velocities = []
     corner_ids = []
+    epe_points = []
+    seg_types = []
+
+    vertices_params = []
+    vertices_fixed_list = []
+    vertices_types = []
+
     for idx, poly in enumerate(seg_params):
         polygon_ids.append(torch.full((len(poly),), idx + start_polygon_id, dtype=torch.int32))
         is_clockwise = True if poly[0]["direction"][0] == 1 else False
@@ -51,12 +58,23 @@ def segs2metadata(seg_params, start_polygon_id, device):
             velocity = torch.stack([velocity, velocity], dim=0)
             velocity = torch.transpose(velocity, 0, 1)
             velocities.append(velocity.round())
+            epe_points.append(seg["epe_point"].detach().clone())
+            seg_types.append(seg["type"])
+    for idx, poly in enumerate(vertices):
+        for vert in poly:
+            vertices_params.append(vert["vertex"].detach().clone())
+            vertices_fixed_list.append(vert["fixed"])
+            vertices_types.append(vert["type"])
     edge_params = torch.stack(edge_params, dim=0).to(device).requires_grad_(True)
     polygon_ids = torch.cat(polygon_ids, dim=0).to(device)
     direction_vectors = torch.stack(direction_vectors, dim=0).to(device)
     velocities = torch.stack(velocities, dim=0).to(device)
     corner_ids = torch.tensor(corner_ids, dtype=torch.int32, device=device)
-    return edge_params, polygon_ids, direction_vectors, velocities, corner_ids
+    epe_points = torch.stack(epe_points, dim=0).to(device)
+
+    vertices_params = torch.stack(vertices_params, dim=0).to(device).requires_grad_(False)
+    vertices_fixed_list = torch.tensor(vertices_fixed_list, dtype=torch.bool, device=device)
+    return edge_params, polygon_ids, direction_vectors, velocities, corner_ids, epe_points, seg_types, vertices_params, vertices_fixed_list, vertices_types
 
 
 class SegmentsInitTorch(Initializer):
@@ -81,15 +99,19 @@ class SegmentsInitTorch(Initializer):
         design.center(sizeX, sizeY, offsetX, offsetY)
         target = torch.tensor(design.mat(sizeX, sizeY, offsetX, offsetY), dtype=dtype, device=device)
         target_edges = design.polygon_edges
-        seg_params = segment_polygon_edges_with_labels(target_edges, seg_length, start_segment_id=start_segment_id)
+        seg_params, vertices = segment_polygon_edges_with_labels(target_edges, seg_length, start_segment_id=start_segment_id)
 
-        edge_params, polygon_ids, direction_vectors, velocities, corner_ids = segs2metadata(
-            seg_params, start_polygon_id=start_polygon_id, device=self.device
+        edge_params, polygon_ids, direction_vectors, velocities, corner_ids, epe_points, seg_types, vertices_params, vertices_fixed_list, vertices_types = segs2metadata(
+            seg_params, vertices, start_polygon_id=start_polygon_id, device=self.device
         )
         shape = (sizeX, sizeY)
         assert polygon_ids.shape[0] == edge_params.shape[0]
         assert polygon_ids.shape[0] == direction_vectors.shape[0]
         assert edge_params.shape == velocities.shape
+        assert edge_params.shape[0] == vertices_params.shape[0]
+        # print("edge_params", edge_params)
+        # print("vertices_params", vertices_params)
+        # print("vertices_fixed_list", vertices_fixed_list)
         metadata = {
             "img_shape": shape,
             "polygon_ids": polygon_ids,
@@ -97,12 +119,12 @@ class SegmentsInitTorch(Initializer):
             "velocities": velocities,
             "corner_ids": corner_ids,
             "sraf_forbidden": sraf_forbidden,
+            "epe_points": epe_points,
+            "seg_types": seg_types,
+            "vertices_fixed_list": vertices_fixed_list,
+            "vertices_types": vertices_types,
         }
-        # print(edge_params[0:5])
-        # print(direction_vectors[0:20])
-        # print(velocities[0:20])
-        # print(corner_ids[0:5])
-        return target, edge_params, metadata
+        return target, edge_params, vertices_params, metadata
 
 
 if __name__ == "__main__":

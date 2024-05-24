@@ -192,7 +192,7 @@ class EdgeILT(nn.Module):
         edge_params = StraightThroughEstimator.apply(edge_params)
         edge_params = EdgeMerger.apply(edge_params, metadata)
         mask = Binarize.apply(edge_params, metadata, iter_idx)
-        mask.retain_grad()
+        # mask.retain_grad()
         printedNom, printedMax, printedMin = self._lithosim(mask)
         return mask, printedNom, printedMax, printedMin, edge_params
 
@@ -293,6 +293,7 @@ class EdgeILTSolver:
 
     def solve(self, target, edge_params, metadata, case_id=1, seg_length=60, curv=None, verbose=0):
         # Initialize
+        edge_params = edge_params.to("cuda:0").requires_grad_(True)
 
         # Optimizer
         if self._config["OPT"] == "sgd":

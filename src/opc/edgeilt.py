@@ -293,7 +293,7 @@ class EdgeILTSolver:
 
     def solve(self, target, edge_params, metadata, case_id=1, seg_length=60, curv=None, verbose=0):
         # Initialize
-        edge_params = edge_params.to("cuda:0").requires_grad_(True)
+        edge_params = edge_params.to(self._device).requires_grad_(True)
 
         # Optimizer
         if self._config["OPT"] == "sgd":

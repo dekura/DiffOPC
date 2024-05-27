@@ -1,8 +1,12 @@
+import os
+import copy
 import torch
+import pickle
 import gymnasium as gym
 from gymnasium import spaces
 from stable_baselines3 import PPO
 from src.opc.utils import vertices_to_edges
+import logging
 
 
 
@@ -17,7 +21,9 @@ class PolygonEnv(gym.Env):
                 target,
                 opc_model,
                 case_id,
-                metadata
+                metadata,
+                device,
+                aim_logger=None
         ):
         super().__init__()
         self.vertices = vertices.clone().cpu()
@@ -30,6 +36,31 @@ class PolygonEnv(gym.Env):
         self.opc_model = opc_model
         self.case_id = case_id
         self.metadata = metadata
+        self.max_reward = -1e6
+        self.device = device
+        self.aim_logger = aim_logger
+        self.aim_logger['case_id'] = case_id
+        self.aim_logger.experiment = f'case_{case_id}'
+        self.output_dir = f'./outputs/case_{case_id}'
+        self.step_count = 0
+        self.initial_reward = None
+        os.makedirs(self.output_dir, exist_ok=True)
+
+        meta_copy = copy.deepcopy(metadata)
+        for key in meta_copy:
+            print(key)
+            if isinstance(meta_copy[key], torch.Tensor):
+                meta_copy[key] = meta_copy[key].cpu()
+        pickle.dump(meta_copy, open(f"{self.output_dir}/metadata_initial.pkl", "wb"))
+
+        logger = logging.getLogger()
+        logger.setLevel(logging.INFO)
+        log_file = f'{self.output_dir}/case_{case_id}.log'
+        file_handler = logging.FileHandler(log_file)
+        file_handler.setLevel(logging.INFO)
+        file_formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
+        file_handler.setFormatter(file_formatter)
+        logger.addHandler(file_handler)
 
         # Create a list to store the action space for each movable vertex
         self.action_space_list = [self.max_action * 2 + 1] * self.num_movable_vertices
@@ -46,6 +77,7 @@ class PolygonEnv(gym.Env):
                 self.action_mask[i, 1] = 1  # Allow vertical movement
 
     def get_reward(self, edge_params):
+        edge_params = edge_params.to(self.device)
         l2, _, _, _, _ = self.opc_model.solve(
             self.target, edge_params, self.metadata, case_id=self.case_id
         )
@@ -59,10 +91,25 @@ class PolygonEnv(gym.Env):
         # Clip vertices within the range [0, 2048]
         self.vertices = torch.clamp(self.vertices, min=0, max=2048)
 
+
         # Calculate reward
         edge_params = vertices_to_edges(self.vertices, self.metadata['polygon_ids'])
-        reward = self.get_reward(edge_params)
-        print(f"Training Reward: {reward:.4f}")
+        edge_params_bk = edge_params.clone().detach()
+        # Add error catch here.
+        try:
+            reward = self.get_reward(edge_params)
+        except Exception as e:
+            logging.error(f"Error in get_reward: {e}")
+            reward = self.initial_reward
+            torch.save(edge_params_bk, f'{self.output_dir}/error_params_i{self.step_count}.pt')
+        if self.step_count == 0:
+            self.initial_reward = reward
+        if reward > self.max_reward:
+            self.max_reward = reward
+            torch.save(edge_params_bk, f'{self.output_dir}/edge_params_i{self.step_count}_r_{-reward:.2f}.pt')
+        self.aim_logger.track({'reward': -reward, 'max_reward': -self.max_reward}, step=self.step_count)
+        logging.info(f"case{self.case_id}; step {self.step_count}; Training Reward: {reward:.4f}; Max Reward: {self.max_reward:.4f};")
+
         # reward = reward.cpu()
 
         # Check if the episode is done
@@ -71,6 +118,7 @@ class PolygonEnv(gym.Env):
 
         # Return observation, reward, done, truncated, and info
         obs = self.vertices[self.movable_indices].view(-1)
+        self.step_count += 1
         return obs, reward, done, False, {}
 
     def reset(self,**kwargs):

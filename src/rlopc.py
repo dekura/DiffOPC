@@ -106,13 +106,12 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
             target,
             opc_model,
             data_idx,
-            metadata
+            metadata,
+            device=device,
+            aim_logger=logger[0]
         )
         model = PPO("MlpPolicy", env, verbose=1)
-        tmp_path = f"./tmp/sb3_logs/case_{data_idx}"
-        new_logger = configure(tmp_path, ["stdout", "csv", "tensorboard"])
-        model.set_logger(new_logger)
-        model.learn(total_timesteps=100)
+        model.learn(total_timesteps=1000)
         obs, _ = env.reset()
         done = False
         while not done:

@@ -98,25 +98,30 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         # print(f"edge_params: {edge_params}")
         # print(f"edge_params from vertex_params: {vertices_to_edges(vertices_params, metadata['polygon_ids'])}")
         assert torch.equal(edge_params, vertices_to_edges(vertices_params, metadata["polygon_ids"])), "Edge params do not match vertices params"
+        total_rl_steps = 200
+        max_action = 10
         env = PolygonEnv(
             vertices_params,
             metadata["vertices_fixed_list"],
             metadata["vertices_types"],
-            5,
+            max_action,
+            total_rl_steps,
             target,
+            litho,
             opc_model,
             data_idx,
             metadata,
             device=device,
             aim_logger=logger[0]
         )
-        model = PPO("MlpPolicy", env, verbose=1)
-        model.learn(total_timesteps=1000)
+        model = PPO("MlpPolicy", env, verbose=1, n_steps=total_rl_steps)
+        model.learn(total_timesteps=total_rl_steps)
         obs, _ = env.reset()
         done = False
         while not done:
             action, _ = model.predict(obs)
-            obs, reward, done, truncated, _ = env.step(action)
+            obs, reward, env_done, truncated, _ = env.step(action)
+            done = env_done
             print(f"Reward: {reward:.4f}")
         runtime = time.time() - begin
         print(f"Runtime: {runtime:.4f}")

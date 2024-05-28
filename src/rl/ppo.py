@@ -6,6 +6,7 @@ import gymnasium as gym
 from gymnasium import spaces
 from stable_baselines3 import PPO
 from src.opc.utils import vertices_to_edges
+import src.opc.evaluation as evaluation
 import logging
 
 
@@ -18,7 +19,9 @@ class PolygonEnv(gym.Env):
                 vertex_fixed_list,
                 vertices_types,
                 max_action,
+                total_rl_steps,
                 target,
+                litho,
                 opc_model,
                 case_id,
                 metadata,
@@ -29,10 +32,12 @@ class PolygonEnv(gym.Env):
         self.vertices = vertices.clone().cpu()
         self.vertex_fixed_list = vertex_fixed_list
         self.vertices_types = vertices_types
+        self.total_rl_steps = total_rl_steps
         self.max_action = max_action
         self.movable_indices = torch.where(~vertex_fixed_list)[0].cpu()
         self.num_movable_vertices = self.movable_indices.shape[0]
         self.target = target
+        self.litho = litho
         self.opc_model = opc_model
         self.case_id = case_id
         self.metadata = metadata
@@ -78,10 +83,10 @@ class PolygonEnv(gym.Env):
 
     def get_reward(self, edge_params):
         edge_params = edge_params.to(self.device)
-        l2, _, _, _, _ = self.opc_model.solve(
+        l2, pvb, _, best_mask, _ = self.opc_model.solve(
             self.target, edge_params, self.metadata, case_id=self.case_id
         )
-        return -l2.item()
+        return -l2.item(), -pvb.item(), best_mask
 
     def step(self, action):
         # Apply action to movable vertices based on the movement type
@@ -97,7 +102,7 @@ class PolygonEnv(gym.Env):
         edge_params_bk = edge_params.clone().detach()
         # Add error catch here.
         try:
-            reward = self.get_reward(edge_params)
+            reward, pvb, best_mask = self.get_reward(edge_params)
         except Exception as e:
             logging.error(f"Error in get_reward: {e}")
             reward = self.initial_reward
@@ -106,7 +111,10 @@ class PolygonEnv(gym.Env):
             self.initial_reward = reward
         if reward > self.max_reward:
             self.max_reward = reward
-            torch.save(edge_params_bk, f'{self.output_dir}/edge_params_i{self.step_count}_r_{-reward:.2f}.pt')
+            eva_l2, eva_pvb, eva_epe, eva_shot = evaluation.evaluate(best_mask, self.target, self.litho, device=self.device, scale=1, shots=False)
+            torch.save(edge_params_bk, f'{self.output_dir}/edge_params_i{self.step_count}_r_{-reward:.2f}_epe_{int(eva_epe)}.pt')
+            self.aim_logger.track({'eval_l2': eva_l2, 'eval_pvb': eva_pvb, 'eval_epe': eva_epe, 'eval_shot': eva_shot}, step=self.step_count)
+            logging.info(f"case{self.case_id}; step {self.step_count}; Evaluation L2: {eva_l2:.4f}; Evaluation PVBand: {eva_pvb:.4f}; Evaluation EPE: {eva_epe:.4f}; Evaluation Shot: {eva_shot:.4f};")
         self.aim_logger.track({'reward': -reward, 'max_reward': -self.max_reward}, step=self.step_count)
         logging.info(f"case{self.case_id}; step {self.step_count}; Training Reward: {reward:.4f}; Max Reward: {self.max_reward:.4f};")
 
@@ -115,6 +123,8 @@ class PolygonEnv(gym.Env):
         # Check if the episode is done
         # done = torch.all(diff < 1e-2).item()
         done = False
+        if self.step_count >= self.total_rl_steps:
+            done = True
 
         # Return observation, reward, done, truncated, and info
         obs = self.vertices[self.movable_indices].view(-1)

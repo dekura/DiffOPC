@@ -1,12 +1,13 @@
 #!/bin/bash
 
-python=/home/scratch.guojinc_sw/miniconda3/envs/gym/bin/python
+# python=/home/scratch.guojinc_sw/miniconda3/envs/gym/bin/python
+python=/home/local/eda13/gc29434/miniconda3/envs/dopc/bin/python
 
-data_idx=3
+# data_idx=3
 device_id=0
 
-seg_lens=(5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100 105 110)
+data_idxs=(1 2 3 4 5 6 7 8 9 10)
 
-for seg_len in "${seg_lens[@]}"; do
-    $python src/rlopc.py solver.device_id=$device_id opc=rl opc.SEG_LENGTH=$seg_len data=single data.data_idx=$data_idx logger.aim.experiment=rl_$seg_len logger.aim.repo=aim_rl
+for data_idx in ${data_idxs[@]}; do
+    $python src/rlopc.py solver.device_id=$device_id data.data_idx=$data_idx
 done

@@ -241,7 +241,6 @@ def visualizeBoundaries(target, vposes, hposes):
     plt.axis("off")  # Hide axis
     plt.show()
 
-
 def segment_polygon_edges_with_labels(polygon_edges, seg_length, start_segment_id=0, device="cpu"):
     """Segments vertical and horizontal lines into smaller segments of a fixed length, labels
     vertical (V), horizontal (H), corner vertical (CV), and corner horizontal (CH) segments, and
@@ -273,11 +272,16 @@ def segment_polygon_edges_with_labels(polygon_edges, seg_length, start_segment_i
         seg_type_label = "H" if is_horizontal else "V"
 
         segments = []
+        vertices = []
         if length <= 2 * seg_length:
             # Treat both ends as corners if the segment is short
             # seg_type_label = "C" + seg_type_label
             segments.extend(create_segment(edge[:, 0], midpoint, seg_type_label, segment_id, True, False, direction))
             segments.extend(create_segment(midpoint, edge[:, 1], seg_type_label, segment_id + 1, False, True, direction))
+            vertices.extend([
+                record_vertex(edge[:, 0], True, seg_type_label),
+                record_vertex(midpoint, True, seg_type_label),
+            ])
             segment_id += 2
         else:
             steps_to_edge = length / 2 / seg_length
@@ -310,6 +314,7 @@ def segment_polygon_edges_with_labels(polygon_edges, seg_length, start_segment_i
                             direction,
                         )
                     )
+                    vertices.append(record_vertex(start_point, i == -full_steps, seg_type_label))
                     segments.extend(
                         create_segment(
                             new_midpoint,
@@ -321,6 +326,7 @@ def segment_polygon_edges_with_labels(polygon_edges, seg_length, start_segment_i
                             direction,
                         )
                     )
+                    vertices.append(record_vertex(new_midpoint, False, seg_type_label))
                     segment_id += 2
                 else:
                     segments.extend(
@@ -334,11 +340,20 @@ def segment_polygon_edges_with_labels(polygon_edges, seg_length, start_segment_i
                             direction,
                         )
                     )
+                    vertices.append(record_vertex(start_point, i == -full_steps, seg_type_label))
                     segment_id += 1
         # the last segment should be the end of the polygon
-        return segments, segment_id
+        return segments, segment_id, vertices
 
     def create_segment(start_point, end_point, seg_type_label, segment_id, is_start, is_end, direction):
+        if seg_type_label == "H":
+            mid_point = torch.tensor(
+                [(start_point[0] + end_point[0]) // 2, end_point[1]], dtype=REALTYPE, device=start_point.device
+            )
+        else:
+            mid_point = torch.tensor(
+                [end_point[0], (start_point[1] + end_point[1]) // 2], dtype=REALTYPE, device=start_point.device
+            )
         return [
             {
                 "segment": torch.stack([start_point, end_point], dim=1).requires_grad_(),
@@ -348,24 +363,37 @@ def segment_polygon_edges_with_labels(polygon_edges, seg_length, start_segment_i
                 "end": is_end,
                 "next": None if is_end else segment_id + 1,
                 "direction": direction,
+                "epe_point": mid_point,
             }
         ]
 
+    def record_vertex(vertex, is_fixed, vertex_type_label):
+        return {
+            "vertex": vertex,
+            "fixed": is_fixed,
+            "type": vertex_type_label
+        }
+
     all_segments = []
+    all_vertices = []
     segment_id = start_segment_id  # Initialize global segment ID
-    # Process vertical segments
+
+    # For reinforcement learning, we also need to store the vertices of the polygon
     for poly in polygon_edges:
         poly_segments = []
+        poly_vertices = []
         for poly_id, edge in enumerate(poly):
             if not torch.is_tensor(edge):
                 edge = torch.tensor(edge, dtype=REALTYPE, device=device)
             else:
                 edge = edge.detach().clone()
-            new_segments, segment_id = split_edge(edge, segment_id)
+            new_segments, segment_id, vertices = split_edge(edge, segment_id)
             poly_segments.extend(new_segments)
+            poly_vertices.extend(vertices)
         all_segments.append(poly_segments)
-
-    return all_segments
+        all_vertices.append(poly_vertices)
+    assert len(all_segments) == len(all_vertices)
+    return all_segments, all_vertices
 
 
 def create_binary_mask(polygons, width, height, device=None):

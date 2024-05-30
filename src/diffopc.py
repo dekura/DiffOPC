@@ -82,7 +82,7 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     # for _, data in enumerate(data_loader):
     for i in range(len(dataset)):
         data = dataset[i]
-        target, edge_params, metadata, data_idx = data
+        target, edge_params, vertices_params, metadata, data_idx = data
         begin = time.time()
         _, _, _, best_mask, best_mask_iter = opc_model.solve(
             target, edge_params, metadata, case_id=data_idx, curv=None, verbose=cfg.opc.VERBOSE

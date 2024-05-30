@@ -40,7 +40,7 @@ class Iccad13Dataset(Dataset):
         assert data_idx <= self.end_idx, f"Index {index} out of bounds"
         glp_path = f"{self.data_dir}/M1_test{data_idx}.glp"
         design = glp_seg.Design(glp_path, down=self.down_scale)
-        target, edge_params, metadata = SegmentsInitTorch().run(
+        target, edge_params, vertices_params, metadata = SegmentsInitTorch().run(
             design,
             self.tile_size_x,
             self.tile_size_y,
@@ -50,7 +50,7 @@ class Iccad13Dataset(Dataset):
             self.sraf_forbidden,
             self.device,
         )
-        return target, edge_params, metadata, data_idx
+        return target, edge_params, vertices_params, metadata, data_idx
 
 
 class Iccad13Single(Dataset):
@@ -86,7 +86,7 @@ class Iccad13Single(Dataset):
         data_idx = index + self.data_idx
         glp_path = f"{self.data_dir}/M1_test{data_idx}.glp"
         design = glp_seg.Design(glp_path, down=self.down_scale)
-        target, edge_params, metadata = SegmentsInitTorch().run(
+        target, edge_params, vertices_params, metadata = SegmentsInitTorch().run(
             design,
             self.tile_size_x,
             self.tile_size_y,
@@ -96,4 +96,4 @@ class Iccad13Single(Dataset):
             self.sraf_forbidden,
             self.device,
         )
-        return target, edge_params, metadata, data_idx
+        return target, edge_params, vertices_params, metadata, data_idx

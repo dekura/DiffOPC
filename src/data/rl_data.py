@@ -50,7 +50,7 @@ class RLDataset(Dataset):
             self.sraf_forbidden,
             self.device,
         )
-        return target, edge_params, metadata, data_idx
+        return target, edge_params, vertices_params, metadata, data_idx
 
 
 class RLSingle(Dataset):

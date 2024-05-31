@@ -40,7 +40,7 @@ from src.utils import (
     log_hyperparameters,
     task_wrapper,
 )
-from src.rl.ppo import PolygonEnv
+from src.rl.dppo import PolygonEnv
 from stable_baselines3 import PPO
 from stable_baselines3.common.logger import configure
 
@@ -97,15 +97,17 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         # print(f"vertices_params: {vertices_params}")
         # print(f"edge_params: {edge_params}")
         # print(f"edge_params from vertex_params: {vertices_to_edges(vertices_params, metadata['polygon_ids'])}")
+        # print(f"seg_types: {metadata['seg_types']}")
         assert torch.equal(edge_params, vertices_to_edges(vertices_params, metadata["polygon_ids"])), "Edge params do not match vertices params"
-        total_rl_steps = 200
+        total_rl_steps = 1000
+        step_per_epoch = 5
         max_action = 10
         env = PolygonEnv(
             vertices_params,
             metadata["vertices_fixed_list"],
             metadata["vertices_types"],
             max_action,
-            total_rl_steps,
+            step_per_epoch,
             target,
             litho,
             opc_model,
@@ -114,7 +116,7 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
             device=device,
             aim_logger=logger[0]
         )
-        model = PPO("MlpPolicy", env, verbose=1, n_steps=total_rl_steps)
+        model = PPO("MlpPolicy", env, verbose=1, n_steps=step_per_epoch)
         model.learn(total_timesteps=total_rl_steps)
         obs, _ = env.reset()
         done = False

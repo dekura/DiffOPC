@@ -41,14 +41,14 @@ class PolygonEnv(gym.Env):
         self.opc_model = opc_model
         self.case_id = case_id
         self.metadata = metadata
-        self.max_reward = -1e6
+        self.max_reward = -1e10
         self.device = device
         self.aim_logger = aim_logger
         self.aim_logger['case_id'] = case_id
         self.aim_logger.experiment = f'case_{case_id}'
         self.output_dir = f'./outputs/case_{case_id}'
         self.step_count = 0
-        self.initial_reward = None
+        self.previous_reward = None
         os.makedirs(self.output_dir, exist_ok=True)
 
         meta_copy = copy.deepcopy(metadata)
@@ -83,10 +83,10 @@ class PolygonEnv(gym.Env):
 
     def get_reward(self, edge_params):
         edge_params = edge_params.to(self.device)
-        l2, pvb, _, best_mask, _ = self.opc_model.solve(
+        loss, l2, epe, pvb, _, best_mask, _ = self.opc_model.solve(
             self.target, edge_params, self.metadata, case_id=self.case_id
         )
-        return -l2.item(), -pvb.item(), best_mask
+        return -loss.item(), -l2.item(), -epe.item(), -pvb.item(), best_mask
 
     def step(self, action):
         # Apply action to movable vertices based on the movement type
@@ -102,21 +102,23 @@ class PolygonEnv(gym.Env):
         edge_params_bk = edge_params.clone().detach()
         # Add error catch here.
         try:
-            reward, pvb, best_mask = self.get_reward(edge_params)
+            loss, l2, epe, pvb, best_mask = self.get_reward(edge_params)
+            reward = l2 + epe * 100
+            self.previous_reward = reward
         except Exception as e:
             logging.error(f"Error in get_reward: {e}")
-            reward = self.initial_reward
+            reward = self.previous_reward
             torch.save(edge_params_bk, f'{self.output_dir}/error_params_i{self.step_count}.pt')
-        if self.step_count == 0:
-            self.initial_reward = reward
+
+        self.aim_logger.track({'reward': -reward, 'max_reward': -self.max_reward, 'l2': -l2, 'epe': epe, 'pvb': -pvb}, step=self.step_count)
+        logging.info(f"case{self.case_id}; step {self.step_count}; Training Reward: {reward:.2f}; Max Reward: {self.max_reward:.2f}; L2: {l2:.2f}; EPE: {epe:.2f}; PVBand: {pvb:.2f};")
+
         if reward > self.max_reward:
             self.max_reward = reward
             eva_l2, eva_pvb, eva_epe, eva_shot = evaluation.evaluate(best_mask, self.target, self.litho, device=self.device, scale=1, shots=False)
             torch.save(edge_params_bk, f'{self.output_dir}/edge_params_i{self.step_count}_r_{-reward:.2f}_epe_{int(eva_epe)}.pt')
             self.aim_logger.track({'eval_l2': eva_l2, 'eval_pvb': eva_pvb, 'eval_epe': eva_epe, 'eval_shot': eva_shot}, step=self.step_count)
-            logging.info(f"case{self.case_id}; step {self.step_count}; Evaluation L2: {eva_l2:.4f}; Evaluation PVBand: {eva_pvb:.4f}; Evaluation EPE: {eva_epe:.4f}; Evaluation Shot: {eva_shot:.4f};")
-        self.aim_logger.track({'reward': -reward, 'max_reward': -self.max_reward}, step=self.step_count)
-        logging.info(f"case{self.case_id}; step {self.step_count}; Training Reward: {reward:.4f}; Max Reward: {self.max_reward:.4f};")
+            logging.info(f"case{self.case_id}; step {self.step_count}; Evaluation L2: {eva_l2:.2f}; Evaluation PVBand: {eva_pvb:.2f}; Evaluation EPE: {eva_epe:.2f}; Evaluation Shot: {eva_shot:.2f};")
 
         # reward = reward.cpu()
 

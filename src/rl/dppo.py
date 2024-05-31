@@ -160,9 +160,9 @@ class PolygonEnv(gym.Env):
         if eva_epe < self.min_epe:
             self.min_epe = eva_epe
             save_path = f'{self.output_dir}/edge_params_i{self.total_step_count}_r_{-reward:.2f}_l2_{eva_l2:.2f}_epe_{int(eva_epe)}.pt'
+            with open(self.csv_file, 'a+') as f:
+                f.write(f"{self.total_step_count},{-reward},{self.max_reward},{eva_l2},{eva_epe},{self.min_epe},{eva_pvb},\n")
             if not os.path.exists(save_path):
-                with open(self.csv_file, 'a+') as f:
-                    f.write(f"{self.total_step_count},{-reward},{self.max_reward},{eva_l2},{eva_epe},{self.min_epe},{eva_pvb},\n")
                 torch.save(edge_params_bk, save_path)
                 torch.save(action, f'{self.output_dir}/action_i{self.total_step_count}_r_{-reward:.2f}_l2_{eva_l2:.2f}_epe_{int(eva_epe)}.pt')
 

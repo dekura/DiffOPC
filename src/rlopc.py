@@ -99,9 +99,9 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         # print(f"edge_params from vertex_params: {vertices_to_edges(vertices_params, metadata['polygon_ids'])}")
         # print(f"seg_types: {metadata['seg_types']}")
         assert torch.equal(edge_params, vertices_to_edges(vertices_params, metadata["polygon_ids"])), "Edge params do not match vertices params"
-        total_rl_steps = 1000
+        total_rl_steps = 2000
         step_per_epoch = 5
-        max_action = 10
+        max_action = 20
         env = PolygonEnv(
             vertices_params,
             metadata["vertices_fixed_list"],

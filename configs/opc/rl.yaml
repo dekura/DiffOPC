@@ -2,7 +2,7 @@ Iterations: 60
 TargetDensity: 0.225
 SigmoidSteepness: 4.0
 EPELoss: true
-WeightEPE: 100
+WeightEPE: 200
 WeightL2: 1.0
 WeightPVBL2: 0.9
 WeightPVBand: 0.0

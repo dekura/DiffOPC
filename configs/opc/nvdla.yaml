@@ -9,12 +9,12 @@ StepSize: 2
 
 OPT: "adam" # 'adam' or 'sgd'
 
-TileSizeX: 2048
-TileSizeY: 2048
+TileSizeX: 2560
+TileSizeY: 2560
 OffsetX: 0
 OffsetY: 0
-ILTSizeX: 2048
-ILTSizeY: 2048
+ILTSizeX: 2560
+ILTSizeY: 2560
 SEG_LENGTH: 80
 DownScale: 1
 

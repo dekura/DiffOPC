@@ -1,0 +1,13 @@
+# @package _global_
+
+# to execute this experiment run:
+# python train.py exps=sraf
+
+defaults:
+  - override /opc: nvdla
+  - override /data: nvdla
+
+# all parameters below will be merged with parameters from default configurations set above
+# this allows you to overwrite only specified parameters
+
+tags: ["nvdla"]

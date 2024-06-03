@@ -1,0 +1,35 @@
+Iterations: 60
+TargetDensity: 0.225
+SigmoidSteepness: 4.0
+WeightEPE: 0.5
+WeightL2: 1.0
+WeightPVBL2: 0.9
+WeightPVBand: 0.0
+StepSize: 2
+
+OPT: "adam" # 'adam' or 'sgd'
+
+TileSizeX: 2048
+TileSizeY: 2048
+OffsetX: 0
+OffsetY: 0
+ILTSizeX: 2048
+ILTSizeY: 2048
+SEG_LENGTH: 80
+DownScale: 1
+
+# SRAF parameters
+IsInsertSRAF: false
+SRAF_FORBIDDEN: 40
+SRAF_ITERATIONS: 80
+SRAF_contour_area: 400
+SRAF_threshold_min: 0.2
+SRAF_min_contour_wh_rule: 40
+SRAF_initial_sraf_wh: 60
+
+# Debug parameters
+VISUAL_DEBUG: 0
+VERBOSE: 0
+
+Evaluation: 1
+eval_shot: false

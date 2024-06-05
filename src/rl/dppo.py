@@ -13,13 +13,12 @@ import logging
 
 
 # Define the environment
+# double ppo: both the epe measure points and the segment move.
 class PolygonEnv(gym.Env):
     def __init__(self,
-                vertices,
-                vertex_fixed_list,
-                vertices_types,
                 max_action,
                 step_per_epoch,
+                vertices,
                 target,
                 litho,
                 opc_model,
@@ -32,13 +31,15 @@ class PolygonEnv(gym.Env):
         self.vertices = vertices.clone().cpu()
         self.original_vertices = vertices.clone().cpu()
         metadata['original_vertices'] = self.original_vertices
-        self.vertex_fixed_list = vertex_fixed_list
+        vertices_fixed_list = metadata['vertices_fixed_list']
+        vertices_types = metadata['vertices_types']
+        self.vertices_fixed_list = vertices_fixed_list
         self.vertices_types = vertices_types
         self.step_per_epoch = step_per_epoch
         self.max_action = max_action
-        self.movable_indices = torch.where(~vertex_fixed_list)[0].cpu()
+        self.movable_indices = torch.where(~vertices_fixed_list)[0].cpu()
         self.num_movable_vertices = self.movable_indices.shape[0]
-        self.mesure_indices = torch.where(vertex_fixed_list)[0].cpu()
+        self.mesure_indices = torch.where(vertices_fixed_list)[0].cpu()
         self.num_mesure_points = self.mesure_indices.shape[0]
         self.total_points = self.num_movable_vertices + self.num_mesure_points
         self.target = target

@@ -42,8 +42,6 @@ from src.utils import (
 )
 from src.rl.dppo import PolygonEnv
 from stable_baselines3 import PPO
-from stable_baselines3.common.logger import configure
-
 
 
 log = RankedLogger(__name__)
@@ -75,9 +73,6 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     log.info(f"Instantiating dataset <{cfg.data._target_}>")
     dataset: Dataset = hydra.utils.instantiate(cfg.data, device=device)
 
-    # log.info(f"Instantiating logger <{cfg.logger.aim._target_}>")
-    # aim_logger = hydra.utils.instantiate(cfg.logger.aim)
-
     log.info("Instantiating loggers...")
     logger: List[Logger] = instantiate_loggers(cfg.get("logger"))
 
@@ -93,30 +88,13 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         data = dataset[i]
         target, edge_params, vertices_params, metadata, data_idx = data
         begin = time.time()
-        # print(f"edge_params: {edge_params.shape}, vertices_params: {vertices_params.shape}")
-        # print(f"vertices_params: {vertices_params}")
-        # print(f"edge_params: {edge_params}")
-        # print(f"edge_params from vertex_params: {vertices_to_edges(vertices_params, metadata['polygon_ids'])}")
-        # print(f"seg_types: {metadata['seg_types']}")
         assert torch.equal(edge_params, vertices_to_edges(vertices_params, metadata["polygon_ids"])), "Edge params do not match vertices params"
-        total_rl_steps = 2000
-        step_per_epoch = 5
-        max_action = 20
-        env = PolygonEnv(
-            vertices_params,
-            metadata["vertices_fixed_list"],
-            metadata["vertices_types"],
-            max_action,
-            step_per_epoch,
-            target,
-            litho,
-            opc_model,
-            data_idx,
-            metadata,
-            device=device,
-            aim_logger=logger[0]
-        )
-        model = PPO("MlpPolicy", env, verbose=1, n_steps=step_per_epoch)
+        total_rl_steps = cfg.rl.total_rl_steps
+        env = hydra.utils.instantiate(cfg.rl.env,
+                vertices_params=vertices_params, target=target,
+                metadata=metadata, litho=litho, opc_model=opc_model,
+                data_idx=data_idx, metadata=metadata, device=device, aim_logger=logger[0])
+        model = PPO("MlpPolicy", env, verbose=1, n_steps=cfg.rl.env.step_per_epoch)
         model.learn(total_timesteps=total_rl_steps)
         obs, _ = env.reset()
         done = False
@@ -127,17 +105,6 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
             print(f"Reward: {reward:.4f}")
         runtime = time.time() - begin
         print(f"Runtime: {runtime:.4f}")
-        # if cfg.get("eval"):
-        #     l2, pvb, epe, shot = evaluation.evaluate(best_mask, target, litho, device=device, scale=1, shots=cfg.opc.eval_shot)
-        #     metric_dict["eval_l2"].append(l2)
-        #     metric_dict["eval_pvb"].append(pvb)
-        #     metric_dict["eval_epe"].append(epe)
-        #     metric_dict["eval_shot"].append(shot)
-        #     metric_dict["eval_runtime"].append(runtime)
-        #     metric_dict["eval_iter"].append(best_mask_iter)
-        #     log.info(
-        #         f"[Testcase {data_idx}]: L2 {l2:.0f}; PVBand {pvb:.0f}; EPE {epe:.0f}; Shot: {shot:.0f}; BestIter: {best_mask_iter} SolveTime: {runtime:.2f}s"
-        #     )
 
     object_dict = {
         "cfg": cfg,
@@ -148,18 +115,11 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         log.info("Logging hyperparameters!")
         log_hyperparameters(object_dict)
 
-    # log_info = ""
-    # for m in eval_metrics:
-    #     if len(metric_dict["eval_" + m]) > 0:
-    #         metric_dict[m] = sum(metric_dict["eval_" + m]) / len(metric_dict["eval_" + m])
-    #         log_info += f"avg_{m}: {metric_dict[m]:.1f}; "
-    #         logger[0].track(metric_dict[m], name=f"{m}")
-    # log.info(log_info)
 
     return metric_dict, object_dict
 
 
-@hydra.main(version_base="1.3", config_path="../configs", config_name="diffopc.yaml")
+@hydra.main(version_base="1.3", config_path="../configs", config_name="rlopc.yaml")
 def main(cfg: DictConfig) -> Optional[float]:
     """Main entry point for DiffOPC.
 

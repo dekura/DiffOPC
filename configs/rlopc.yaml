@@ -8,6 +8,7 @@ defaults:
   - solver: default
   - opc: rl
   - data: rl_single
+  - rl: default
   - logger: aim # set logger here or use command line (e.g. `python train.py logger=tensorboard`)
   - paths: default
   - extras: default

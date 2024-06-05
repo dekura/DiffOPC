@@ -255,6 +255,76 @@ def epecheck(mask, target, vposes, hposes):
     return inner, outer, vioMap
 
 
+
+def epemap(target, vposes, hposes):
+    """
+    input: binary image tensor: (b, c, x, y); vertical points pair vposes: (N_v,4,2); horizontal points pair: (N_h, 4, 2), target image (b, c, x, y)
+    output the total number of epe violations
+    """
+    epeMap = torch.zeros_like(target)
+    samples = []
+    for idx in range(vposes.shape[0]):
+        center = (vposes[idx, :, 0] + vposes[idx, :, 1]) / 2
+        center = center.int().float().unsqueeze(0)  # (1, 2)
+        if (vposes[idx, 0, 1] - vposes[idx, 0, 0]) <= MIN_EPE_CHECK_LENGTH:
+            sample = center
+            epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
+            samples.append(sample)
+        else:
+            sampleY = torch.cat(
+                (
+                    torch.arange(
+                        vposes[idx, 0, 0] + EPE_CHECK_START_INTERVEL,
+                        center[0, 0] + 1,
+                        step=EPE_CHECK_INTERVEL,
+                    ),
+                    torch.arange(
+                        vposes[idx, 0, 1] - EPE_CHECK_START_INTERVEL,
+                        center[0, 0],
+                        step=-EPE_CHECK_INTERVEL,
+                    ),
+                )
+            ).unique()
+            sample = vposes[idx, :, 0].repeat(sampleY.shape[0], 1)
+            sample[:, 0] = sampleY
+            epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
+            samples.append(sample)
+
+    for idx in range(hposes.shape[0]):
+        center = (hposes[idx, :, 0] + hposes[idx, :, 1]) / 2
+        center = center.int().float().unsqueeze(0)
+        if (hposes[idx, 1, 1] - hposes[idx, 1, 0]) <= MIN_EPE_CHECK_LENGTH:
+            sample = center
+            epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
+            samples.append(sample)
+        else:
+            sampleX = torch.cat(
+                (
+                    torch.arange(
+                        hposes[idx, 1, 0] + EPE_CHECK_START_INTERVEL,
+                        center[0, 1] + 1,
+                        step=EPE_CHECK_INTERVEL,
+                    ),
+                    torch.arange(
+                        hposes[idx, 1, 1] - EPE_CHECK_START_INTERVEL,
+                        center[0, 1],
+                        step=-EPE_CHECK_INTERVEL,
+                    ),
+                )
+            ).unique()
+            sample = hposes[idx, :, 0].repeat(sampleX.shape[0], 1)
+            sample[:, 1] = sampleX
+            epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
+            samples.append(sample)
+    return epeMap, samples
+
+def get_epe_map(target):
+    with torch.no_grad():
+        vposes, hposes = boundaries(target)
+        epeMap, epe_samples = epemap(target, vposes, hposes)
+    return epeMap, epe_samples
+
+
 class EPEChecker:
     def __init__(
         self,
@@ -282,6 +352,7 @@ class EPEChecker:
             vposes, hposes = boundaries(target)
             epeIn, epeOut, _ = epecheck(binaryNom, target, vposes, hposes)
         return epeIn, epeOut
+
 
 
 import cv2

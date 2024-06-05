@@ -160,6 +160,7 @@ aim_*
 
 benchmark/baseline/multilevel/rects
 outputs/
+outputs_*/
 rllogs.zip
 rllogs
 results_*.zip

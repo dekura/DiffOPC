@@ -89,13 +89,12 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         target, edge_params, vertices_params, metadata, data_idx = data
         begin = time.time()
         assert torch.equal(edge_params, vertices_to_edges(vertices_params, metadata["polygon_ids"])), "Edge params do not match vertices params"
-        total_rl_steps = cfg.rl.total_rl_steps
         env = hydra.utils.instantiate(cfg.rl.env,
-                vertices_params=vertices_params, target=target,
-                metadata=metadata, litho=litho, opc_model=opc_model,
-                data_idx=data_idx, metadata=metadata, device=device, aim_logger=logger[0])
+                vertices=vertices_params, target=target,
+                litho=litho, opc_model=opc_model, case_id=data_idx,
+                metadata=metadata, device=device, aim_logger=logger[0])
         model = PPO("MlpPolicy", env, verbose=1, n_steps=cfg.rl.env.step_per_epoch)
-        model.learn(total_timesteps=total_rl_steps)
+        model.learn(total_timesteps=cfg.rl.total_rl_steps)
         obs, _ = env.reset()
         done = False
         while not done:

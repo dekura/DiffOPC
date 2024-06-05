@@ -37,6 +37,7 @@ class PolygonEnv(gym.Env):
         self.vertices_types = vertices_types
         self.step_per_epoch = step_per_epoch
         self.max_action = max_action
+        metadata['max_action'] = max_action
         self.movable_indices = torch.where(~vertices_fixed_list)[0].cpu()
         self.num_movable_vertices = self.movable_indices.shape[0]
         self.mesure_indices = torch.where(vertices_fixed_list)[0].cpu()
@@ -46,7 +47,6 @@ class PolygonEnv(gym.Env):
         self.litho = litho
         self.opc_model = opc_model
         self.case_id = case_id
-        self.metadata = metadata
         self.mesure_points = metadata['epe_points'].clone().detach().cpu()
         self.original_mesure_points = metadata['epe_points'].clone().detach().cpu()
         assert self.mesure_points.shape[0] == self.vertices.shape[0]
@@ -66,11 +66,7 @@ class PolygonEnv(gym.Env):
         self.min_epe = None
 
 
-        meta_copy = copy.deepcopy(metadata)
-        for key in meta_copy:
-            if isinstance(meta_copy[key], torch.Tensor):
-                meta_copy[key] = meta_copy[key].cpu()
-        pickle.dump(meta_copy, open(f"{self.output_dir}/metadata_initial.pkl", "wb"))
+
 
         logger = logging.getLogger()
         logger.setLevel(logging.INFO)
@@ -109,6 +105,13 @@ class PolygonEnv(gym.Env):
         print(f"num mesure points: {self.num_mesure_points}")
         print(f"total points: {self.total_points}")
         print("finished init")
+        metadata['action_mask'] = self.action_mask
+        self.metadata = metadata
+        meta_copy = copy.deepcopy(metadata)
+        for key in meta_copy:
+            if isinstance(meta_copy[key], torch.Tensor):
+                meta_copy[key] = meta_copy[key].cpu()
+        pickle.dump(meta_copy, open(f"{self.output_dir}/metadata_initial.pkl", "wb"))
 
     def get_reward(self, edge_params):
         edge_params = edge_params.to(self.device)

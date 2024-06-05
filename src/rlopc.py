@@ -40,7 +40,6 @@ from src.utils import (
     log_hyperparameters,
     task_wrapper,
 )
-from src.rl.dppo import PolygonEnv
 from stable_baselines3 import PPO
 
 

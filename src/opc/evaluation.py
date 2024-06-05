@@ -263,6 +263,7 @@ def epemap(target, vposes, hposes):
     """
     epeMap = torch.zeros_like(target)
     samples = []
+    epe_types = []
     for idx in range(vposes.shape[0]):
         center = (vposes[idx, :, 0] + vposes[idx, :, 1]) / 2
         center = center.int().float().unsqueeze(0)  # (1, 2)
@@ -270,6 +271,7 @@ def epemap(target, vposes, hposes):
             sample = center
             epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
             samples.append(sample)
+            epe_types.extend(["V"])
         else:
             sampleY = torch.cat(
                 (
@@ -289,6 +291,7 @@ def epemap(target, vposes, hposes):
             sample[:, 0] = sampleY
             epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
             samples.append(sample)
+            epe_types.extend(["V"] * sample.shape[0])
 
     for idx in range(hposes.shape[0]):
         center = (hposes[idx, :, 0] + hposes[idx, :, 1]) / 2
@@ -297,6 +300,7 @@ def epemap(target, vposes, hposes):
             sample = center
             epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
             samples.append(sample)
+            epe_types.extend(["H"])
         else:
             sampleX = torch.cat(
                 (
@@ -316,13 +320,16 @@ def epemap(target, vposes, hposes):
             sample[:, 1] = sampleX
             epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
             samples.append(sample)
-    return epeMap, samples
+            epe_types.extend(["H"] * sample.shape[0])
+    merged_samples = torch.cat(samples, dim=0)
+    assert len(epe_types) == merged_samples.shape[0]
+    return epeMap, merged_samples, epe_types
 
 def get_epe_map(target):
     with torch.no_grad():
         vposes, hposes = boundaries(target)
-        epeMap, epe_samples = epemap(target, vposes, hposes)
-    return epeMap, epe_samples
+        epeMap, epe_samples, epe_types = epemap(target, vposes, hposes)
+    return epeMap, epe_samples, epe_types
 
 
 class EPEChecker:

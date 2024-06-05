@@ -27,3 +27,10 @@ python src/opc/levelset.py
 ```
 
 ## Run segments
+
+
+## EPE measurement setup
+
+1. center_epe : choose the point based on the center of segmentation
+2. iccad13_epe: choose the point based on iccad 13 contest.
+3  epe_points: the real points used at the checking.

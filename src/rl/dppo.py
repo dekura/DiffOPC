@@ -14,10 +14,12 @@ import logging
 
 # Define the environment
 # double ppo: both the epe measure points and the segment move.
+# the epe meausre points are the points that are the center of the segments.
 class PolygonEnv(gym.Env):
     def __init__(self,
                 max_action,
                 step_per_epoch,
+                output_dir,
                 vertices,
                 target,
                 litho,
@@ -40,23 +42,25 @@ class PolygonEnv(gym.Env):
         metadata['max_action'] = max_action
         self.movable_indices = torch.where(~vertices_fixed_list)[0].cpu()
         self.num_movable_vertices = self.movable_indices.shape[0]
-        self.mesure_indices = torch.where(vertices_fixed_list)[0].cpu()
-        self.num_mesure_points = self.mesure_indices.shape[0]
-        self.total_points = self.num_movable_vertices + self.num_mesure_points
+
+        self.measure_points = metadata['epe_points'].clone().detach().cpu()
+        self.original_measure_points = metadata['epe_points'].clone().detach().cpu()
+        assert self.measure_points.shape[0] == self.vertices.shape[0]
+        self.measure_indices = torch.where(vertices_fixed_list)[0].cpu()
+        self.num_measure_points = self.measure_indices.shape[0]
+        self.total_points = self.num_movable_vertices + self.num_measure_points
+
         self.target = target
         self.litho = litho
         self.opc_model = opc_model
         self.case_id = case_id
-        self.mesure_points = metadata['epe_points'].clone().detach().cpu()
-        self.original_mesure_points = metadata['epe_points'].clone().detach().cpu()
-        assert self.mesure_points.shape[0] == self.vertices.shape[0]
         self.device = device
         self.aim_logger = aim_logger
         self.aim_logger['case_id'] = case_id
         self.aim_logger.experiment = f'case_{case_id}'
-        self.output_dir = f'./outputs/case_{case_id}'
+        self.output_dir = f'{output_dir}/case_{case_id}'
         os.makedirs(self.output_dir, exist_ok=True)
-        self.csv_file = f'./outputs/case_{case_id}/case_{case_id}.csv'
+        self.csv_file = f'{self.output_dir}/case_{case_id}.csv'
         with open(self.csv_file, 'w+') as f:
             f.write('step,reward,max reward,eva l2,eva epe,min epe,eva pvb,\n')
         self.step_count = 0
@@ -64,9 +68,6 @@ class PolygonEnv(gym.Env):
         self.max_reward = None
         self.previous_reward = None
         self.min_epe = None
-
-
-
 
         logger = logging.getLogger()
         logger.setLevel(logging.INFO)
@@ -90,19 +91,19 @@ class PolygonEnv(gym.Env):
             if vertex_type == 'H':
                 if i in self.movable_indices:
                     self.action_mask[i, 0] = 1  # Allow horizontal movement
-                elif i in self.mesure_indices:
+                elif i in self.measure_indices:
                     self.action_mask[i, 1] = 1 # Allow vertical movement for measurement points
                 else:
                     raise ValueError(f"Vertex {i} is neither movable nor measurement point")
             else:
                 if i in self.movable_indices:
                     self.action_mask[i, 1] = 1 # Allow vertical movement
-                elif i in self.mesure_indices:
+                elif i in self.measure_indices:
                     self.action_mask[i, 0] = 1 # Allow horizontal movement for measurement points
                 else:
                     raise ValueError(f"Vertex {i} is neither movable nor measurement point")
         print(f"num movable vertices: {self.num_movable_vertices}")
-        print(f"num mesure points: {self.num_mesure_points}")
+        print(f"num measure points: {self.num_measure_points}")
         print(f"total points: {self.total_points}")
         print("finished init")
         metadata['action_mask'] = self.action_mask
@@ -124,9 +125,9 @@ class PolygonEnv(gym.Env):
         # Apply action to movable vertices based on the movement type
         action = torch.tensor(action, dtype=torch.float32)
         self.vertices[self.movable_indices] = self.original_vertices[self.movable_indices] + (action[self.movable_indices] - self.max_action).unsqueeze(1) * self.action_mask[self.movable_indices]
-        self.mesure_points[self.mesure_indices] = self.original_mesure_points[self.mesure_indices] + (action[self.mesure_indices] - self.max_action).unsqueeze(1) * self.action_mask[self.mesure_indices]
+        self.measure_points[self.measure_indices] = self.original_measure_points[self.measure_indices] + (action[self.measure_indices] - self.max_action).unsqueeze(1) * self.action_mask[self.measure_indices]
 
-        self.metadata['epe_points'] = self.mesure_points.clone().detach().to(self.device)
+        self.metadata['epe_points'] = self.measure_points.clone().detach().to(self.device)
         # Clip vertices within the range [0, 2048]
         self.vertices = torch.clamp(self.vertices, min=0, max=2048)
 
@@ -181,7 +182,7 @@ class PolygonEnv(gym.Env):
             done = True
 
         # Return observation, reward, done, truncated, and info
-        obs = torch.cat((self.vertices[self.movable_indices], self.mesure_points[self.mesure_indices]), dim=0).view(-1)
+        obs = torch.cat((self.vertices[self.movable_indices], self.measure_points[self.measure_indices]), dim=0).view(-1)
 
 
         self.step_count += 1
@@ -192,8 +193,8 @@ class PolygonEnv(gym.Env):
         # Reset the environment and return initial observation
         self.step_count = 0
         self.vertices = self.original_vertices.clone().cpu()
-        self.mesure_points = self.original_mesure_points.clone().cpu()
-        self.metadata['epe_points'] = self.mesure_points.clone().detach().to(self.device)
-        obs = torch.cat((self.vertices[self.movable_indices], self.mesure_points[self.mesure_indices]), dim=0).view(-1)
+        self.measure_points = self.original_measure_points.clone().cpu()
+        self.metadata['epe_points'] = self.measure_points.clone().detach().to(self.device)
+        obs = torch.cat((self.vertices[self.movable_indices], self.measure_points[self.measure_indices]), dim=0).view(-1)
         return obs, {}
 

@@ -5,3 +5,4 @@ env:
   _target_: src.rl.dppo.PolygonEnv
   max_action: 20
   step_per_epoch: 5
+  output_dir: ./outputs

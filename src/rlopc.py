@@ -28,7 +28,6 @@ rootutils.setup_root(__file__, indicator=".project-root", pythonpath=True)
 
 from torch.utils.data import Dataset
 
-import src.opc.evaluation as evaluation
 from src.litho.simple import LithoSim
 from src.opc.edgeilt import EdgeILTCfg, EdgeILTSolver
 from src.opc.utils import vertices_to_edges

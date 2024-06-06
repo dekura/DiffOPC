@@ -145,7 +145,7 @@ class PolygonEnv(gym.Env):
             loss, l2, epe, pvb, best_mask = self.get_reward(edge_params)
             eva_l2, eva_pvb, eva_epe, eva_shot = evaluation.evaluate(best_mask, self.target, self.litho, device=self.device, scale=1, shots=False)
             self.aim_logger.track({'eval_l2': eva_l2, 'eval_pvb': eva_pvb, 'eval_epe': eva_epe, 'eval_shot': eva_shot}, step=self.total_step_count)
-            logging.info(f"case{self.case_id}; total: {self.total_step_count}, step {self.step_count}; Eva L2: {eva_l2:.2f}; Eva PVB: {eva_pvb:.2f}; Eva EPE: {eva_epe:.2f}; Eva Shot: {eva_shot:.2f};")
+            logging.info(f"case{self.case_id}; total: {self.total_step_count}, step {self.step_count}; Eva L2: {eva_l2:.2f}; Eva PVB: {eva_pvb:.2f}; Eva EPE: {int(eva_epe)}/{self.num_measure_points}; Eva Shot: {eva_shot:.2f};")
             reward = -(eva_l2 + eva_epe * 200)
             self.previous_reward = reward
         except Exception as e:

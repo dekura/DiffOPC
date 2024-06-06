@@ -3,7 +3,6 @@ from torch.utils.data import Dataset
 
 import src.data.loaders.glp_seg as glp_seg
 from src.data.loaders.segments import SegmentsInitTorch
-from src.opc.evaluation import get_epe_map
 
 
 class RLDataset(Dataset):

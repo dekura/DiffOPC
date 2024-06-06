@@ -19,15 +19,12 @@ import torch.nn as nn
 import torch.nn.functional as func
 import torch.optim as optim
 
-# from kornia.utils import draw_convex_polygon
 from rich import print
 
 import src.data.loaders.segments as SegLoader
 from src.data.datatype import COMPLEXTYPE, INTTYPE, REALTYPE
 from src.data.loaders import glp_seg
 
-# import pylitho.simple as lithosim
-# import pylitho.exact as lithosim
 from src.litho.simple import LithoSim
 
 
@@ -83,13 +80,6 @@ class Basic:
             l2loss = func.mse_loss(binaryNom, target, reduction="sum")
             pvband = torch.sum(binaryMax != binaryMin)
         return mask, binaryNom
-
-
-EPE_CONSTRAINT = 1
-EPE_CHECK_INTERVEL = 40
-MIN_EPE_CHECK_LENGTH = 80
-EPE_CHECK_START_INTERVEL = 40
-
 
 def boundaries(target):
     """Get the target boundaries lines.
@@ -879,194 +869,6 @@ def visualize_segments_with_labels(
     # plt.show()
 
 
-# Example usage:
-# Assuming `image` is a numpy.ndarray representing your image,
-# and `segments` is the output from the segment_lines_with_labels function.
-# visualize_segments_with_labels(image, segments)
-
-
-def check(image, sample, target, direction):
-    if direction == "v":
-        if (target[sample[0, 0].long(), sample[0, 1].long() + 1] == 1) and (
-            target[sample[0, 0].long(), sample[0, 1].long() - 1] == 0
-        ):  # left ,x small
-            inner = sample + torch.tensor([0, EPE_CONSTRAINT], dtype=sample.dtype, device=sample.device)
-            outer = sample + torch.tensor([0, -EPE_CONSTRAINT], dtype=sample.dtype, device=sample.device)
-            inner = sample[image[inner[:, 0].long(), inner[:, 1].long()] == 0, :]
-            outer = sample[image[outer[:, 0].long(), outer[:, 1].long()] == 1, :]
-
-        elif (target[sample[0, 0].long(), sample[0, 1].long() + 1] == 0) and (
-            target[sample[0, 0].long(), sample[0, 1].long() - 1] == 1
-        ):  # right, x large
-            inner = sample + torch.tensor([0, -EPE_CONSTRAINT], dtype=sample.dtype, device=sample.device)
-            outer = sample + torch.tensor([0, EPE_CONSTRAINT], dtype=sample.dtype, device=sample.device)
-            inner = sample[image[inner[:, 0].long(), inner[:, 1].long()] == 0, :]
-            outer = sample[image[outer[:, 0].long(), outer[:, 1].long()] == 1, :]
-
-    if direction == "h":
-        if (target[sample[0, 0].long() + 1, sample[0, 1].long()] == 1) and (
-            target[sample[0, 0].long() - 1, sample[0, 1].long()] == 0
-        ):  # up, y small
-            inner = sample + torch.tensor([EPE_CONSTRAINT, 0], dtype=sample.dtype, device=sample.device)
-            outer = sample + torch.tensor([-EPE_CONSTRAINT, 0], dtype=sample.dtype, device=sample.device)
-            inner = sample[image[inner[:, 0].long(), inner[:, 1].long()] == 0, :]
-            outer = sample[image[outer[:, 0].long(), outer[:, 1].long()] == 1, :]
-
-        elif (target[sample[0, 0].long() + 1, sample[0, 1].long()] == 0) and (
-            target[sample[0, 0].long() - 1, sample[0, 1].long()] == 1
-        ):  # low, y large
-            inner = sample + torch.tensor([-EPE_CONSTRAINT, 0], dtype=sample.dtype, device=sample.device)
-            outer = sample + torch.tensor([EPE_CONSTRAINT, 0], dtype=sample.dtype, device=sample.device)
-            inner = sample[image[inner[:, 0].long(), inner[:, 1].long()] == 0, :]
-            outer = sample[image[outer[:, 0].long(), outer[:, 1].long()] == 1, :]
-
-    return inner, outer
-
-
-def epecheck(mask, target, vposes, hposes):
-    """
-    input: binary image tensor: (b, c, x, y);
-    vertical points pair vposes: (N_v,4,2);
-    horizontal points pair: (N_h, 4, 2),
-    target image (b, c, x, y)
-    output the total number of epe violations
-    """
-    inner = 0
-    outer = 0
-    epeMap = torch.zeros_like(target)
-    vioMap = torch.zeros_like(target)
-
-    for idx in range(vposes.shape[0]):
-        center = (vposes[idx, :, 0] + vposes[idx, :, 1]) / 2
-        center = center.int().float().unsqueeze(0)  # (1, 2)
-        if (vposes[idx, 0, 1] - vposes[idx, 0, 0]) <= MIN_EPE_CHECK_LENGTH:
-            sample = center
-            epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
-            v_in_site, v_out_site = check(mask, sample, target, "v")
-        else:
-            sampleY = torch.cat(
-                (
-                    torch.arange(
-                        vposes[idx, 0, 0] + EPE_CHECK_START_INTERVEL,
-                        center[0, 0] + 1,
-                        step=EPE_CHECK_INTERVEL,
-                    ),
-                    torch.arange(
-                        vposes[idx, 0, 1] - EPE_CHECK_START_INTERVEL,
-                        center[0, 0],
-                        step=-EPE_CHECK_INTERVEL,
-                    ),
-                )
-            ).unique()
-            sample = vposes[idx, :, 0].repeat(sampleY.shape[0], 1)
-            sample[:, 0] = sampleY
-            epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
-            v_in_site, v_out_site = check(mask, sample, target, "v")
-        inner = inner + v_in_site.shape[0]
-        outer = outer + v_out_site.shape[0]
-        vioMap[v_in_site[:, 0].long(), v_in_site[:, 1].long()] = 1
-        vioMap[v_out_site[:, 0].long(), v_out_site[:, 1].long()] = 1
-
-    for idx in range(hposes.shape[0]):
-        center = (hposes[idx, :, 0] + hposes[idx, :, 1]) / 2
-        center = center.int().float().unsqueeze(0)
-        if (hposes[idx, 1, 1] - hposes[idx, 1, 0]) <= MIN_EPE_CHECK_LENGTH:
-            sample = center
-            epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
-            v_in_site, v_out_site = check(mask, sample, target, "h")
-        else:
-            sampleX = torch.cat(
-                (
-                    torch.arange(
-                        hposes[idx, 1, 0] + EPE_CHECK_START_INTERVEL,
-                        center[0, 1] + 1,
-                        step=EPE_CHECK_INTERVEL,
-                    ),
-                    torch.arange(
-                        hposes[idx, 1, 1] - EPE_CHECK_START_INTERVEL,
-                        center[0, 1],
-                        step=-EPE_CHECK_INTERVEL,
-                    ),
-                )
-            ).unique()
-            sample = hposes[idx, :, 0].repeat(sampleX.shape[0], 1)
-            sample[:, 1] = sampleX
-            epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
-            v_in_site, v_out_site = check(mask, sample, target, "h")
-        inner = inner + v_in_site.shape[0]
-        outer = outer + v_out_site.shape[0]
-        vioMap[v_in_site[:, 0].long(), v_in_site[:, 1].long()] = 1
-        vioMap[v_out_site[:, 0].long(), v_out_site[:, 1].long()] = 1
-    return inner, outer, vioMap
-
-
-class EPEChecker:
-    def __init__(
-        self,
-        litho: LithoSim,
-        device: torch.device,
-        thresh=0.5,
-    ):
-        self._litho = litho
-        self._thresh = thresh
-        self._device = device
-
-    def run(self, mask, target, scale=1):
-        if not isinstance(mask, torch.Tensor):
-            mask = torch.tensor(mask, dtype=REALTYPE, device=self._device)
-        if not isinstance(target, torch.Tensor):
-            target = torch.tensor(target, dtype=REALTYPE, device=self._device)
-        with torch.no_grad():
-            mask[mask >= self._thresh] = 1.0
-            mask[mask < self._thresh] = 0.0
-            if scale != 1:
-                mask = torch.nn.functional.interpolate(mask[None, None, :, :], scale_factor=scale, mode="nearest")[0, 0]
-            printedNom, printedMax, printedMin = self._litho(mask)
-            binaryNom = torch.zeros_like(printedNom)
-            binaryNom[printedNom >= self._thresh] = 1
-            vposes, hposes = boundaries(target)
-            epeIn, epeOut, _ = epecheck(binaryNom, target, vposes, hposes)
-        return epeIn, epeOut
-
-
-# from adabox import proc, tools
-
-
-# class ShotCounter:
-#     def __init__(
-#         self,
-#         litho: LithoSim,
-#         device: torch.device,
-#         thresh=0.5,
-#     ):
-#         self._litho = litho
-#         self._thresh = thresh
-#         self._device = device
-
-#     def run(self, mask, target=None, scale=1, shape=(512, 512)):
-#         if not isinstance(mask, torch.Tensor):
-#             mask = torch.tensor(mask, dtype=REALTYPE, device=self._device)
-#         image = torch.nn.functional.interpolate(mask[None, None, :, :], size=shape, mode="nearest")[0, 0]
-#         image = image.detach().cpu().numpy().astype(np.uint8)
-#         comps, labels, stats, centroids = cv2.connectedComponentsWithStats(image)
-#         rectangles = []
-#         for label in range(1, comps):
-#             pixels = []
-#             for idx in range(labels.shape[0]):
-#                 for jdx in range(labels.shape[1]):
-#                     if labels[idx, jdx] == label:
-#                         pixels.append([idx, jdx, 0])
-#             pixels = np.array(pixels)
-#             x_data = np.unique(np.sort(pixels[:, 0]))
-#             y_data = np.unique(np.sort(pixels[:, 1]))
-#             if x_data.shape[0] == 1 or y_data.shape[0] == 1:
-#                 rectangles.append(tools.Rectangle(x_data.min(), x_data.max(), y_data.min(), y_data.max()))
-#                 continue
-#             (rects, sep) = proc.decompose(pixels, 4)
-#             rectangles.extend(rects)
-#         return len(rectangles)
-
-
 def find_intersection_and_adjust(line1, line2):
     """Adjusts two perpendicular line segments (one vertical and one horizontal) to meet exactly at
     their intersection point, ensuring that the start of the second line is the intersection point.
@@ -1204,24 +1006,6 @@ def adjust_corner_edge_params(edge_params, metadata):
     adjusted_edges = adjust_edges_by_polygon(edge_params, corner_ids, polygon_ids)
     return adjusted_edges
 
-
-def evaluate(mask, target, litho, scale=1, shots=False, verbose=False):
-    test = Basic(litho, 0.5)
-    epeCheck = EPEChecker(litho, 0.5)
-    # shotCount = ShotCounter(litho, 0.5)
-
-    l2, pvb = test.run(mask, target, scale=scale)
-    epeIn, epeOut = epeCheck.run(mask, target, scale=scale)
-    epe = epeIn + epeOut
-    # nshot = shotCount.run(mask, shape=(512, 512)) if shots else -1
-    nshot = -1
-    if verbose:
-        print(f"L2 {l2:.0f}; PVBand {pvb:.0f}; EPE {epe:.0f}; Shot: {nshot:.0f}")
-
-    return l2, pvb, epe, nshot
-
-
-# def get_minus_grad(grad_map, binary_mask, forbidden_mask):
 
 
 def draw_grad_map(grad_map, binary_mask, forbidden_mask, iter_idx=0, show=True, save=True):
@@ -1441,7 +1225,6 @@ if __name__ == "__main__":
     # mask_shape = (512, 512)
     # litho = LithoSim("./configs/litho/default.yaml")
     # test = Basic(litho, 0.5)
-    # epeCheck = EPEChecker(litho, 0.5)
     # shotCount = ShotCounter(litho, 0.5)
 
     # ref = glp.Design(targetfile, down=1)

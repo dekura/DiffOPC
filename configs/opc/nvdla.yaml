@@ -1,7 +1,8 @@
 Iterations: 60
 TargetDensity: 0.225
 SigmoidSteepness: 4.0
-WeightEPE: 0.5
+EPELoss: true
+WeightEPE: 200
 WeightL2: 1.0
 WeightPVBL2: 0.9
 WeightPVBand: 0.0
@@ -15,7 +16,7 @@ OffsetX: 0
 OffsetY: 0
 ILTSizeX: 2560
 ILTSizeY: 2560
-SEG_LENGTH: 200
+SEG_LENGTH: 80
 DownScale: 1
 
 # SRAF parameters

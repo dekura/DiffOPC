@@ -17,7 +17,9 @@ import logging
 class PolygonEnv(gym.Env):
     def __init__(self,
                 max_action,
+                max_space,
                 step_per_epoch,
+                epe_weight,
                 output_dir,
                 vertices,
                 target,
@@ -32,6 +34,8 @@ class PolygonEnv(gym.Env):
         self.step_per_epoch = step_per_epoch
         self.max_action = max_action
         metadata['max_action'] = max_action
+        self.max_space = max_space
+        self.epe_weight = epe_weight
 
         # set up the vertices
         self.vertices = vertices.clone().cpu()
@@ -89,9 +93,8 @@ class PolygonEnv(gym.Env):
         # Create a list to store the action space for each movable vertex
         self.action_space_list = [self.max_action * 2 + 1] * self.total_points
         # Define observation space and action space
-        self.observation_space = spaces.MultiDiscrete([2048] * (self.total_points * 2))
+        self.observation_space = spaces.MultiDiscrete([self.max_space] * (self.total_points * 2))
         self.action_space = spaces.MultiDiscrete(self.action_space_list)
-        # Print the dimensions of the spaces
         # Create an action mask based on the movement type
         self.action_mask = torch.zeros_like(self.vertices)
         self.measure_mask = torch.zeros_like(self.measure_points)
@@ -134,8 +137,7 @@ class PolygonEnv(gym.Env):
         self.measure_points = self.original_measure_points + (action[self.num_movable_vertices:] - self.max_action).unsqueeze(1) * self.measure_mask
         self.metadata['epe_points'] = self.measure_points.clone().detach().to(self.device)
 
-        # Clip vertices within the range [0, 2048]
-        self.vertices = torch.clamp(self.vertices, min=0, max=2048)
+        self.vertices = torch.clamp(self.vertices, min=0, max=self.max_space)
 
         # Calculate reward
         edge_params = vertices_to_edges(self.vertices, self.metadata['polygon_ids'])
@@ -145,8 +147,8 @@ class PolygonEnv(gym.Env):
             loss, l2, epe, pvb, best_mask = self.get_reward(edge_params)
             eva_l2, eva_pvb, eva_epe, eva_shot = evaluation.evaluate(best_mask, self.target, self.litho, device=self.device, scale=1, shots=False)
             self.aim_logger.track({'eval_l2': eva_l2, 'eval_pvb': eva_pvb, 'eval_epe': eva_epe, 'eval_shot': eva_shot}, step=self.total_step_count)
-            logging.info(f"case{self.case_id}; total: {self.total_step_count}, step {self.step_count}; Eva L2: {eva_l2:.2f}; Eva PVB: {eva_pvb:.2f}; Eva EPE: {int(eva_epe)}/{self.num_measure_points}; Eva Shot: {eva_shot:.2f};")
-            reward = -(eva_l2 + eva_epe * 200)
+            logging.info(f"case{self.case_id}; total: {self.total_step_count}, step {self.step_count}; Eva L2: {eva_l2:.2f}; Eva PVB: {eva_pvb:.2f}; Eva EPE: {eva_epe}/{self.num_measure_points}; Eva Shot: {eva_shot:.2f};")
+            reward = -(eva_l2 + eva_epe * self.epe_weight)
             self.previous_reward = reward
         except Exception as e:
             logging.error(f"Error in get_reward: {e}")

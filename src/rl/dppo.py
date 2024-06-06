@@ -18,7 +18,9 @@ import logging
 class PolygonEnv(gym.Env):
     def __init__(self,
                 max_action,
+                max_space,
                 step_per_epoch,
+                epe_weight,
                 output_dir,
                 vertices,
                 target,
@@ -30,6 +32,13 @@ class PolygonEnv(gym.Env):
                 aim_logger=None
         ):
         super().__init__()
+        self.step_per_epoch = step_per_epoch
+        self.max_action = max_action
+        metadata['max_action'] = max_action
+        self.max_space = max_space
+        self.epe_weight = epe_weight
+
+        # set up the vertices
         self.vertices = vertices.clone().cpu()
         self.original_vertices = vertices.clone().cpu()
         metadata['original_vertices'] = self.original_vertices
@@ -37,12 +46,10 @@ class PolygonEnv(gym.Env):
         vertices_types = metadata['vertices_types']
         self.vertices_fixed_list = vertices_fixed_list
         self.vertices_types = vertices_types
-        self.step_per_epoch = step_per_epoch
-        self.max_action = max_action
-        metadata['max_action'] = max_action
         self.movable_indices = torch.where(~vertices_fixed_list)[0].cpu()
         self.num_movable_vertices = self.movable_indices.shape[0]
 
+        # set up the measure points
         metadata['epe_points'] = metadata['center_epe_points'].clone().detach()
         metadata['epe_types'] = metadata['center_epe_types']
         self.measure_points = metadata['epe_points'].clone().detach().cpu()
@@ -52,11 +59,14 @@ class PolygonEnv(gym.Env):
         self.num_measure_points = self.measure_indices.shape[0]
         self.total_points = self.num_movable_vertices + self.num_measure_points
 
+        # set up OPC
         self.target = target
         self.litho = litho
         self.opc_model = opc_model
         self.case_id = case_id
         self.device = device
+
+        # set up logger and output dir
         self.aim_logger = aim_logger
         self.aim_logger['case_id'] = case_id
         self.aim_logger.experiment = f'case_{case_id}'
@@ -65,11 +75,13 @@ class PolygonEnv(gym.Env):
         self.csv_file = f'{self.output_dir}/case_{case_id}.csv'
         with open(self.csv_file, 'w+') as f:
             f.write('step,reward,max reward,eva l2,eva epe,min epe,eva pvb,\n')
+
         self.step_count = 0
         self.total_step_count = 0
         self.max_reward = None
         self.previous_reward = None
         self.min_epe = None
+
 
         logger = logging.getLogger()
         logger.setLevel(logging.INFO)
@@ -83,9 +95,8 @@ class PolygonEnv(gym.Env):
         # Create a list to store the action space for each movable vertex
         self.action_space_list = [self.max_action * 2 + 1] * self.total_points
         # Define observation space and action space
-        self.observation_space = spaces.MultiDiscrete([2048] * (self.total_points * 2))
+        self.observation_space = spaces.MultiDiscrete([self.max_space] * (self.total_points * 2))
         self.action_space = spaces.MultiDiscrete(self.action_space_list)
-        # Print the dimensions of the spaces
         # Create an action mask based on the movement type
         self.action_mask = torch.zeros_like(self.vertices)
 
@@ -104,10 +115,9 @@ class PolygonEnv(gym.Env):
                     self.action_mask[i, 0] = 1 # Allow horizontal movement for measurement points
                 else:
                     raise ValueError(f"Vertex {i} is neither movable nor measurement point")
-        print(f"num movable vertices: {self.num_movable_vertices}")
-        print(f"num measure points: {self.num_measure_points}")
-        print(f"total points: {self.total_points}")
-        print("finished init")
+        logging.info(f"num movable vertices: {self.num_movable_vertices}")
+        logging.info(f"num measure points: {self.num_measure_points}")
+        logging.info(f"total points: {self.total_points}")
         metadata['action_mask'] = self.action_mask
         self.metadata = metadata
         meta_copy = copy.deepcopy(metadata)
@@ -130,19 +140,18 @@ class PolygonEnv(gym.Env):
         self.measure_points[self.measure_indices] = self.original_measure_points[self.measure_indices] + (action[self.measure_indices] - self.max_action).unsqueeze(1) * self.action_mask[self.measure_indices]
 
         self.metadata['epe_points'] = self.measure_points.clone().detach().to(self.device)
-        # Clip vertices within the range [0, 2048]
-        self.vertices = torch.clamp(self.vertices, min=0, max=2048)
+        self.vertices = torch.clamp(self.vertices, min=0, max=self.max_space)
 
         # Calculate reward
         edge_params = vertices_to_edges(self.vertices, self.metadata['polygon_ids'])
         edge_params_bk = edge_params.clone().detach()
         # Add error catch here.
+        loss, l2, epe, pvb, best_mask = self.get_reward(edge_params)
         try:
-            loss, l2, epe, pvb, best_mask = self.get_reward(edge_params)
             eva_l2, eva_pvb, eva_epe, eva_shot = evaluation.evaluate(best_mask, self.target, self.litho, device=self.device, scale=1, shots=False)
             self.aim_logger.track({'eval_l2': eva_l2, 'eval_pvb': eva_pvb, 'eval_epe': eva_epe, 'eval_shot': eva_shot}, step=self.total_step_count)
             logging.info(f"case{self.case_id}; total: {self.total_step_count}, step {self.step_count}; Eva L2: {eva_l2:.2f}; Eva PVB: {eva_pvb:.2f}; Eva EPE: {eva_epe}/{self.num_measure_points}; Eva Shot: {eva_shot:.2f};")
-            reward = -(eva_l2 + eva_epe * 200)
+            reward = -(eva_l2 + eva_epe * self.epe_weight)
             self.previous_reward = reward
         except Exception as e:
             logging.error(f"Error in get_reward: {e}")

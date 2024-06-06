@@ -1,7 +1,6 @@
 import sys
-
 sys.path.append(".")
-
+import cv2
 import numpy as np
 import torch
 import torch.nn.functional as func
@@ -362,43 +361,7 @@ class EPEChecker:
 
 
 
-import cv2
-# from adabox import proc, tools
 
-
-# class ShotCounter:
-#     def __init__(
-#         self,
-#         litho: LithoSim,
-#         device: torch.device,
-#         thresh=0.5,
-#     ):
-#         self._litho = litho
-#         self._thresh = thresh
-#         self._device = device
-
-#     def run(self, mask, target=None, scale=1, shape=(512, 512)):
-#         if not isinstance(mask, torch.Tensor):
-#             mask = torch.tensor(mask, dtype=REALTYPE, device=self._device)
-#         image = torch.nn.functional.interpolate(mask[None, None, :, :], size=shape, mode="nearest")[0, 0]
-#         image = image.detach().cpu().numpy().astype(np.uint8)
-#         comps, labels, stats, centroids = cv2.connectedComponentsWithStats(image)
-#         rectangles = []
-#         for label in range(1, comps):
-#             pixels = []
-#             for idx in range(labels.shape[0]):
-#                 for jdx in range(labels.shape[1]):
-#                     if labels[idx, jdx] == label:
-#                         pixels.append([idx, jdx, 0])
-#             pixels = np.array(pixels)
-#             x_data = np.unique(np.sort(pixels[:, 0]))
-#             y_data = np.unique(np.sort(pixels[:, 1]))
-#             if x_data.shape[0] == 1 or y_data.shape[0] == 1:
-#                 rectangles.append(tools.Rectangle(x_data.min(), x_data.max(), y_data.min(), y_data.max()))
-#                 continue
-#             (rects, sep) = proc.decompose(pixels, 4)
-#             rectangles.extend(rects)
-#         return len(rectangles)
 
 
 def evaluate(mask, target, litho, device, scale=1, shots=False, verbose=False):
@@ -419,6 +382,71 @@ def evaluate(mask, target, litho, device, scale=1, shots=False, verbose=False):
         print(f"[{maskfile}]: L2 {l2:.0f}; PVBand {pvb:.0f}; EPE {epe:.0f}; Shot: {nshot:.0f}")
 
     return l2, pvb, epe, nshot
+
+
+class Evaluater:
+    def __init__(
+        self,
+        target,
+        litho: LithoSim,
+        device,
+        epe_range=15,
+        scale=1, shots=False, verbose=False):
+        if not isinstance(target, torch.Tensor):
+            target = torch.tensor(target, dtype=REALTYPE, device=device)
+        self.target = target
+        self.litho = litho
+        self.device = device
+        self.scale = scale
+        self.shots = shots
+        self.verbose = verbose
+        self.epe_range = epe_range
+        _, epe_samples, epe_types = get_epe_map(target)
+        epe_samples = epe_samples[:, [1, 0]]
+        self.epe_points = epe_samples
+        self.epe_types = epe_types
+        self.epe_values = [0] * len(epe_types)
+        self.epe_values = torch.tensor(self.epe_values, dtype=REALTYPE, device=device)
+
+
+    def basic(self, mask):
+        test = Basic(self.litho, self.device, thresh=0.5)
+        l2, pvb = test.run(mask, self.target, self.scale)
+        return l2, pvb
+
+    def epe(self, mask):
+        if not isinstance(mask, torch.Tensor):
+            mask = torch.tensor(mask, dtype=REALTYPE, device=self.device)
+        with torch.no_grad():
+            mask[mask >= 0.5] = 1.0
+            mask[mask < 0.5] = 0.0
+            if self.scale != 1:
+                mask = torch.nn.functional.interpolate(mask[None, None, :, :], scale_factor=self.scale, mode="nearest")[0, 0]
+            printedNom, _, _ = self.litho(mask)
+            binaryNom = torch.zeros_like(printedNom)
+            binaryNom[printedNom >= 0.5] = 1
+            D = torch.abs(binaryNom - self.target)
+            for idx, epe_point in enumerate(self.epe_points):
+                x = epe_point[0].int()
+                y = epe_point[1].int()
+                if "H" in self.epe_types[idx]:
+                    D2 = D[y - self.epe_range : y + self.epe_range, x]
+                    D2 = torch.sum(D2)
+                elif "V" in self.epe_types[idx]:
+                    D2 = D[y, x - self.epe_range : x + self.epe_range]
+                    D2 = torch.sum(D2)
+                else:
+                    raise ValueError(f"Unknown segment type: {self.epe_types[idx]}")
+                self.epe_values[idx] = D2
+            total_epe = torch.sum(self.epe_values)
+        return total_epe.item(), self.epe_values
+
+    def run(self, mask):
+        l2, pvb = self.basic(mask)
+        epe, epe_list = self.epe(mask)
+        if self.verbose:
+            print(f"L2 {l2:.0f}; PVBand {pvb:.0f}; EPE {epe:.0f};")
+        return l2, pvb, epe, epe_list
 
 
 if __name__ == "__main__":

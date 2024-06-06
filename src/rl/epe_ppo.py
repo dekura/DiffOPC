@@ -25,6 +25,7 @@ class PolygonEnv(gym.Env):
                 target,
                 litho,
                 opc_model,
+                evaluater,
                 case_id,
                 metadata,
                 device,
@@ -63,6 +64,7 @@ class PolygonEnv(gym.Env):
         self.opc_model = opc_model
         self.case_id = case_id
         self.device = device
+        self.evaluater = evaluater
 
         # set up logger and output dir
         self.aim_logger = aim_logger
@@ -72,7 +74,7 @@ class PolygonEnv(gym.Env):
         os.makedirs(self.output_dir, exist_ok=True)
         self.csv_file = f'{self.output_dir}/case_{case_id}.csv'
         with open(self.csv_file, 'w+') as f:
-            f.write('step,reward,max reward,eva l2,eva epe,min epe,eva pvb,\n')
+            f.write('step,reward,max reward,eva l2,eva epe,min epe,pass@15,pass@1,eva pvb,\n')
 
         self.step_count = 0
         self.total_step_count = 0
@@ -142,16 +144,19 @@ class PolygonEnv(gym.Env):
         # Calculate reward
         edge_params = vertices_to_edges(self.vertices, self.metadata['polygon_ids'])
         edge_params_bk = edge_params.clone().detach()
+        def pass_k(arr, k):
+            return (arr >= k).sum().item()
+
         # Add error catch here.
         try:
             loss, l2, epe, pvb, best_mask = self.get_reward(edge_params)
-            eva_l2, eva_pvb, eva_epe, eva_shot = evaluation.evaluate(best_mask, self.target, self.litho, device=self.device, scale=1, shots=False)
-            self.aim_logger.track({'eval_l2': eva_l2, 'eval_pvb': eva_pvb, 'eval_epe': eva_epe, 'eval_shot': eva_shot}, step=self.total_step_count)
-            logging.info(f"case{self.case_id}; total: {self.total_step_count}, step {self.step_count}; Eva L2: {eva_l2:.2f}; Eva PVB: {eva_pvb:.2f}; Eva EPE: {eva_epe}/{self.num_measure_points}; Eva Shot: {eva_shot:.2f};")
+            eva_l2, eva_pvb, eva_epe, epe_list = self.evaluater.run(best_mask)
+            self.aim_logger.track({'eval_l2': eva_l2, 'eval_pvb': eva_pvb, 'eval_epe': eva_epe}, step=self.total_step_count)
+            logging.info(f"case{self.case_id}; total: {self.total_step_count}, step {self.step_count}; Eva L2: {eva_l2:.2f}; Eva PVB: {eva_pvb:.2f}; Eva EPE: {eva_epe}/{self.num_measure_points}; pass@1: {pass_k(epe_list, 1)}; pass@15: {pass_k(epe_list, 15)};")
             reward = -(eva_l2 + eva_epe * self.epe_weight)
             self.previous_reward = reward
         except Exception as e:
-            logging.error(f"Error in get_reward: {e}")
+            logging.error(f"Error in get_reward: \n {e}")
             reward = self.previous_reward
             torch.save(edge_params_bk, f'{self.output_dir}/error_params_i{self.total_step_count}.pt')
 
@@ -161,23 +166,26 @@ class PolygonEnv(gym.Env):
             self.min_epe = eva_epe
             torch.save(edge_params_bk, f'{self.output_dir}/edge_params_i{self.total_step_count}_r_{-reward:.2f}_l2_{eva_l2:.2f}_epe_{int(eva_epe)}.pt')
             torch.save(action, f'{self.output_dir}/action_i{self.total_step_count}_r_{-reward:.2f}_l2_{eva_l2:.2f}_epe_{int(eva_epe)}.pt')
+            torch.save(epe_list, f'{self.output_dir}/epe_list_i{self.total_step_count}.pt')
             with open(self.csv_file, 'a+') as f:
-                f.write(f"{self.total_step_count},{-reward},{self.max_reward},{eva_l2},{eva_epe},{self.min_epe},{eva_pvb},\n")
+                f.write(f"{self.total_step_count},{-reward},{self.max_reward},{eva_l2},{eva_epe},{self.min_epe},{pass_k(epe_list, 15)},{pass_k(epe_list, 1)},{eva_pvb},\n")
 
         if reward > self.max_reward:
             self.max_reward = reward
             torch.save(edge_params_bk, f'{self.output_dir}/edge_params_i{self.total_step_count}_r_{-reward:.2f}_l2_{eva_l2:.2f}_epe_{int(eva_epe)}.pt')
             torch.save(action, f'{self.output_dir}/action_i{self.total_step_count}_r_{-reward:.2f}_l2_{eva_l2:.2f}_epe_{int(eva_epe)}.pt')
+            torch.save(epe_list, f'{self.output_dir}/epe_list_i{self.total_step_count}.pt')
             with open(self.csv_file, 'a+') as f:
-                f.write(f"{self.total_step_count},{-reward},{self.max_reward},{eva_l2},{eva_epe},{self.min_epe},{eva_pvb},\n")
+                f.write(f"{self.total_step_count},{-reward},{self.max_reward},{eva_l2},{eva_epe},{self.min_epe},{pass_k(epe_list, 15)},{pass_k(epe_list, 1)},{eva_pvb},\n")
         if eva_epe < self.min_epe:
             self.min_epe = eva_epe
             save_path = f'{self.output_dir}/edge_params_i{self.total_step_count}_r_{-reward:.2f}_l2_{eva_l2:.2f}_epe_{int(eva_epe)}.pt'
             with open(self.csv_file, 'a+') as f:
-                f.write(f"{self.total_step_count},{-reward},{self.max_reward},{eva_l2},{eva_epe},{self.min_epe},{eva_pvb},\n")
+                f.write(f"{self.total_step_count},{-reward},{self.max_reward},{eva_l2},{eva_epe},{self.min_epe},{pass_k(epe_list, 15)},{pass_k(epe_list, 1)},{eva_pvb},\n")
             if not os.path.exists(save_path):
                 torch.save(edge_params_bk, save_path)
                 torch.save(action, f'{self.output_dir}/action_i{self.total_step_count}_r_{-reward:.2f}_l2_{eva_l2:.2f}_epe_{int(eva_epe)}.pt')
+                torch.save(epe_list, f'{self.output_dir}/epe_list_i{self.total_step_count}.pt')
 
         self.aim_logger.track({'reward': -reward, 'max_reward': -self.max_reward, 'min_epe': self.min_epe, 'train_loss': loss, 'train_l2': l2, 'train_epe': epe, 'train_pvb': pvb}, step=self.total_step_count)
         logging.info(f"case{self.case_id}; total: {self.total_step_count}; step {self.step_count};  Train Reward: {-reward:.2f}; Max Reward: {-self.max_reward:.2f}; Min EPE: {self.min_epe}; Train loss: {loss:.2f}; L2: {l2:.2f}; EPE: {epe:.2f}; PVB: {pvb:.2f};")

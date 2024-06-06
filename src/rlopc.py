@@ -31,6 +31,7 @@ from torch.utils.data import Dataset
 from src.litho.simple import LithoSim
 from src.opc.edgeilt import EdgeILTCfg, EdgeILTSolver
 from src.opc.utils import vertices_to_edges
+from src.opc.evaluation import Evaluater
 from src.utils import (
     RankedLogger,
     extras,
@@ -85,11 +86,12 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     for i in range(len(dataset)):
         data = dataset[i]
         target, edge_params, vertices_params, metadata, data_idx = data
+        evaluater = Evaluater(target, litho, device)
         begin = time.time()
         assert torch.equal(edge_params, vertices_to_edges(vertices_params, metadata["polygon_ids"])), "Edge params do not match vertices params"
         env = hydra.utils.instantiate(cfg.rl.env,
                 vertices=vertices_params, target=target,
-                litho=litho, opc_model=opc_model, case_id=data_idx,
+                litho=litho, opc_model=opc_model, evaluater=evaluater, case_id=data_idx,
                 metadata=metadata, device=device, aim_logger=logger[0])
         model = PPO("MlpPolicy", env, verbose=1, n_steps=cfg.rl.env.step_per_epoch)
         model.learn(total_timesteps=cfg.rl.total_rl_steps)

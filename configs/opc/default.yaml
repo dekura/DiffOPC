@@ -32,5 +32,5 @@ SRAF_initial_sraf_wh: 60
 VISUAL_DEBUG: 0
 VERBOSE: 0
 
-Evaluation: 1
+Evaluation: 0
 eval_shot: true

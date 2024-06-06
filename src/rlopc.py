@@ -103,6 +103,7 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
             print(f"Reward: {reward:.4f}")
         runtime = time.time() - begin
         print(f"Runtime: {runtime:.4f}")
+        torch.cuda.empty_cache()
 
     object_dict = {
         "cfg": cfg,

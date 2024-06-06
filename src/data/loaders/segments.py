@@ -130,6 +130,8 @@ class SegmentsInitTorch(Initializer):
         }
         metadata["iccad13_epes"] = iccad13_epe_samples
         metadata["iccad13_epe_types"] = iccad13_epe_types
+        metadata["center_epe_points"] = center_epe_points
+        metadata["center_epe_types"] = seg_types
         return target, edge_params, vertices_params, metadata
 
 

@@ -340,7 +340,7 @@ def epemap(target, vposes, hposes, check_consts):
 def get_epe_map(target, check_consts=None):
     if check_consts is None:
         check_consts = DEFAULT_EPE_CHECK_CONSTS
-        print(f"Using default check consts: {check_consts}")
+        print(f"get_epe_map: using default check consts: {check_consts}")
     with torch.no_grad():
         vposes, hposes = boundaries(target)
         epeMap, epe_samples, epe_types = epemap(target, vposes, hposes, check_consts=check_consts)
@@ -388,7 +388,7 @@ class EPEChecker:
 def evaluate(mask, target, litho, device, check_consts=None, scale=1, shots=False, verbose=False):
     if check_consts is None:
         check_consts = DEFAULT_EPE_CHECK_CONSTS
-        print(f"Using default check consts: {check_consts}")
+        print(f"evaluate: using default check consts: {check_consts}")
     test = Basic(litho=litho, thresh=0.5, device=device)
     epeCheck = EPEChecker(litho=litho, thresh=0.5, device=device, check_consts=check_consts)
     if shots:
@@ -421,7 +421,7 @@ class Evaluater:
             target = torch.tensor(target, dtype=REALTYPE, device=device)
         if check_consts is None:
             check_consts = DEFAULT_EPE_CHECK_CONSTS
-            print(f"Using default check consts: {check_consts}")
+            print(f"Evaluater: using default check consts: {check_consts}")
         else:
             self.check_consts = check_consts
         self.target = target

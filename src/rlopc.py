@@ -82,8 +82,6 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     for m in eval_metrics:
         metric_dict["eval_" + m] = []
 
-    print(cfg.opc.EPE_CHECK_CONSTS)
-    # for _, data in enumerate(data_loader):
     for i in range(len(dataset)):
         data = dataset[i]
         target, edge_params, vertices_params, metadata, data_idx = data

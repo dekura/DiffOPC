@@ -110,11 +110,6 @@ class SegmentsInitTorch(Initializer):
         assert polygon_ids.shape[0] == direction_vectors.shape[0]
         assert edge_params.shape == velocities.shape
         assert edge_params.shape[0] == vertices_params.shape[0]
-
-        # use the iccad 13 epe map
-        _, iccad13_epe_samples, iccad13_epe_types = get_epe_map(target)
-        # swap x and y beacause the implementation is different
-        iccad13_epe_samples = iccad13_epe_samples[:, [1, 0]]
         metadata = {
             "img_shape": shape,
             "polygon_ids": polygon_ids,
@@ -122,14 +117,12 @@ class SegmentsInitTorch(Initializer):
             "velocities": velocities,
             "corner_ids": corner_ids,
             "sraf_forbidden": sraf_forbidden,
-            "epe_points": iccad13_epe_samples,
-            "epe_types": iccad13_epe_types,
+            "epe_points": center_epe_points,
+            "epe_types": seg_types,
             "seg_types": seg_types,
             "vertices_fixed_list": vertices_fixed_list,
             "vertices_types": vertices_types,
         }
-        metadata["iccad13_epes"] = iccad13_epe_samples
-        metadata["iccad13_epe_types"] = iccad13_epe_types
         metadata["center_epe_points"] = center_epe_points
         metadata["center_epe_types"] = seg_types
         return target, edge_params, vertices_params, metadata

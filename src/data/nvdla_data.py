@@ -3,6 +3,7 @@ from torch.utils.data import Dataset
 
 import src.data.loaders.glp_seg as glp_seg
 from src.data.loaders.segments import SegmentsInitTorch
+from src.opc.evaluation import get_epe_map
 
 
 class NVDLADataset(Dataset):
@@ -19,6 +20,7 @@ class NVDLADataset(Dataset):
         end_idx: int,
         down_scale: int,
         device: torch.device,
+        EPE_CHECK_CONSTS: dict,
     ):
         self.data_dir = data_dir
         self.tile_size_x = tile_size_x
@@ -31,6 +33,7 @@ class NVDLADataset(Dataset):
         self.end_idx = end_idx
         self.down_scale = down_scale
         self.device = device
+        self.EPE_CHECK_CONSTS = EPE_CHECK_CONSTS
 
     def __len__(self):
         return self.end_idx - self.start_idx + 1
@@ -50,6 +53,12 @@ class NVDLADataset(Dataset):
             self.sraf_forbidden,
             self.device,
         )
+        # use the iccad 13 epe map
+        _, iccad13_epe_samples, iccad13_epe_types = get_epe_map(target, self.EPE_CHECK_CONSTS)
+        # swap x and y beacause the implementation is different
+        iccad13_epe_samples = iccad13_epe_samples[:, [1, 0]]
+        metadata["iccad13_epes"] = iccad13_epe_samples
+        metadata["iccad13_epe_types"] = iccad13_epe_types
         return target, edge_params, vertices_params, metadata, data_idx
 
 
@@ -66,6 +75,7 @@ class NVDLASingle(Dataset):
         data_idx: int,
         down_scale: int,
         device: torch.device,
+        EPE_CHECK_CONSTS: dict,
     ):
         self.data_dir = data_dir
         self.tile_size_x = tile_size_x
@@ -77,6 +87,7 @@ class NVDLASingle(Dataset):
         self.data_idx = data_idx
         self.down_scale = down_scale
         self.device = device
+        self.EPE_CHECK_CONSTS = EPE_CHECK_CONSTS
 
     def __len__(self):
         return 1
@@ -96,4 +107,10 @@ class NVDLASingle(Dataset):
             self.sraf_forbidden,
             self.device,
         )
+        # use the iccad 13 epe map
+        _, iccad13_epe_samples, iccad13_epe_types = get_epe_map(target, self.EPE_CHECK_CONSTS)
+        # swap x and y beacause the implementation is different
+        iccad13_epe_samples = iccad13_epe_samples[:, [1, 0]]
+        metadata["iccad13_epes"] = iccad13_epe_samples
+        metadata["iccad13_epe_types"] = iccad13_epe_types
         return target, edge_params, vertices_params, metadata, data_idx

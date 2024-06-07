@@ -50,12 +50,12 @@ class PolygonEnv(gym.Env):
         self.num_movable_vertices = self.movable_indices.shape[0]
 
         # set up the measure points
-        self.measure_points = metadata['iccad13_epes'].clone().detach().cpu()
         metadata['epe_points'] = metadata['iccad13_epes'].clone().detach()
-        self.measure_point_types = metadata['iccad13_epe_types']
         metadata['epe_types'] = metadata['iccad13_epe_types']
-        self.original_measure_points = metadata['iccad13_epes'].clone().detach().cpu()
-        self.num_measure_points = metadata['iccad13_epes'].shape[0]
+        self.measure_points = metadata['epe_points'].clone().detach().cpu()
+        self.measure_points_types = metadata['epe_types']
+        self.original_measure_points = metadata['epe_points'].clone().detach().cpu()
+        self.num_measure_points = self.measure_points.shape[0]
         self.total_points = self.num_movable_vertices + self.num_measure_points
 
         # set up OPC
@@ -139,7 +139,6 @@ class PolygonEnv(gym.Env):
         self.vertices[self.movable_indices] = self.original_vertices[self.movable_indices] + (action[:self.num_movable_vertices] - self.max_action).unsqueeze(1) * self.action_mask[self.movable_indices]
         self.measure_points = self.original_measure_points + (action[self.num_movable_vertices:] - self.max_action).unsqueeze(1) * self.measure_mask
         self.metadata['epe_points'] = self.measure_points.clone().detach().to(self.device)
-
         self.vertices = torch.clamp(self.vertices, min=0, max=self.max_space)
 
         # Calculate reward
@@ -201,7 +200,7 @@ class PolygonEnv(gym.Env):
                 torch.save(epe_list, f'{self.output_dir}/epe_list_i{self.total_step_count}.pt')
 
         self.aim_logger.track({'reward': -reward, 'max_reward': -self.max_reward, 'min_epe': self.min_epe, 'train_loss': loss, 'train_l2': l2, 'train_epe': epe, 'train_pvb': pvb}, step=self.total_step_count)
-        logging.info(f"case{self.case_id}; total: {self.total_step_count}; step {self.step_count};  Train Reward: {-reward:.2f}; Max Reward: {-self.max_reward:.2f}; Min EPE: {self.min_epe}; Min OPEP: {self.min_oepe}; Train loss: {loss:.2f}; L2: {l2:.2f}; EPE: {epe:.2f}; PVB: {pvb:.2f};")
+        logging.info(f"case{self.case_id}; total: {self.total_step_count}; step {self.step_count};  Train Reward: {-reward:.2f}; Max Reward: {-self.max_reward:.2f}; Min EPE: {self.min_epe}; Min OEPE: {self.min_oepe}; Train loss: {loss:.2f}; L2: {l2:.2f}; EPE: {epe:.2f}; PVB: {pvb:.2f};")
 
         # reward = reward.cpu()
 

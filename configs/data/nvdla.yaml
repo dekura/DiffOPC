@@ -10,3 +10,4 @@ sraf_forbidden: ${opc.SRAF_FORBIDDEN}
 start_idx: 1
 end_idx: 20
 down_scale: 1
+EPE_CHECK_CONSTS: ${opc.EPE_CHECK_CONSTS}

@@ -26,4 +26,4 @@ end_idx=$(($sid + 1))
 echo "ICCAD13 Device: $gpu_id Using start_idx: $sid, end_idx: $end_idx"
 
 # Run the Python script with parameters
-$python src/rlopc.py data=rl solver.device_id=$gpu_id data.start_idx=$sid data.end_idx=$end_idx
+$python src/rlopc.py rl=default data=rl solver.device_id=$gpu_id data.start_idx=$sid data.end_idx=$end_idx

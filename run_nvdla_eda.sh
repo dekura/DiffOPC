@@ -25,5 +25,6 @@ end_idx=$(($sid + 1))
 # Print the GPU device, start_idx, and end_idx being used
 echo "Device: $gpu_id Using start_idx: $sid, end_idx: $end_idx"
 
+# Change the EPE check interval to 80
 # Run the Python script with parameters
 $python src/rlopc.py exps=nvdla solver.device_id=$gpu_id data.start_idx=$sid data.end_idx=$end_idx

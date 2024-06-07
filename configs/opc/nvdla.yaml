@@ -32,5 +32,13 @@ SRAF_initial_sraf_wh: 60
 VISUAL_DEBUG: 0
 VERBOSE: 0
 
+
+# EPE check parameters
+EPE_CHECK_CONSTS:
+  EPE_CONSTRAINT: 1
+  EPE_CHECK_INTERVEL: 80
+  MIN_EPE_CHECK_LENGTH: 80
+  EPE_CHECK_START_INTERVEL: 40
+
 Evaluation: 0
 eval_shot: false

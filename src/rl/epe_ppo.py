@@ -154,7 +154,7 @@ class PolygonEnv(gym.Env):
             eva_l2, eva_pvb, eva_epe, epe_list = self.evaluater.run(best_mask)
             self.aim_logger.track({'eval_l2': eva_l2, 'eval_pvb': eva_pvb, 'eval_epe': eva_epe}, step=self.total_step_count)
             logging.info(f"my case{self.case_id}; total: {self.total_step_count}, step {self.step_count}; Eva L2: {eva_l2:.2f}; Eva PVB: {eva_pvb:.2f};  pass@1: {pass_k(epe_list, 1)}/{self.num_measure_points}; Eva EPE: {eva_epe}; pass@2: {pass_k(epe_list, 2)}; pass@15: {pass_k(epe_list, 15)};")
-            oeva_l2, oeva_pvb, oeva_epe, _ = evaluation.evaluate(best_mask, self.target, self.litho, device=self.device, scale=1, shots=False)
+            oeva_l2, oeva_pvb, oeva_epe, _ = evaluation.evaluate(best_mask, self.target, self.litho, check_consts=self.evaluater.check_consts, device=self.device, scale=1, shots=False)
             logging.info(f"o  case{self.case_id}; total: {self.total_step_count}, step {self.step_count}; Eva L2: {oeva_l2:.2f}; Eva PVB: {oeva_pvb:.2f}; Eva EPE: {oeva_epe}/{self.num_measure_points};")
             reward = -(eva_l2 + eva_epe * self.epe_weight)
             self.previous_reward = reward

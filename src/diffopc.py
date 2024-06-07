@@ -93,7 +93,7 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         )
         runtime = time.time() - begin
         if cfg.get("eval"):
-            l2, pvb, epe, shot = evaluation.evaluate(best_mask, target, litho, device=device, scale=1, shots=cfg.opc.eval_shot)
+            l2, pvb, epe, shot = evaluation.evaluate(best_mask, target, litho, device=device, check_consts=cfg.opc.EPE_CHECK_CONSTS, scale=1, shots=cfg.opc.eval_shot)
             metric_dict["eval_l2"].append(l2)
             metric_dict["eval_pvb"].append(pvb)
             metric_dict["eval_epe"].append(epe)

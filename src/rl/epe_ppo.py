@@ -74,7 +74,7 @@ class PolygonEnv(gym.Env):
         os.makedirs(self.output_dir, exist_ok=True)
         self.csv_file = f'{self.output_dir}/case_{case_id}.csv'
         with open(self.csv_file, 'w+') as f:
-            f.write('step,reward,max reward,eva l2,eva epe,min epe,pass@15,pass@1,eva pvb,\n')
+            f.write('step,reward,max reward,eva l2,eva epe,min epe,pass@15,pass@1,oeva epe,eva pvb,\n')
 
         self.step_count = 0
         self.total_step_count = 0
@@ -152,7 +152,9 @@ class PolygonEnv(gym.Env):
             loss, l2, epe, pvb, best_mask = self.get_reward(edge_params)
             eva_l2, eva_pvb, eva_epe, epe_list = self.evaluater.run(best_mask)
             self.aim_logger.track({'eval_l2': eva_l2, 'eval_pvb': eva_pvb, 'eval_epe': eva_epe}, step=self.total_step_count)
-            logging.info(f"case{self.case_id}; total: {self.total_step_count}, step {self.step_count}; Eva L2: {eva_l2:.2f}; Eva PVB: {eva_pvb:.2f}; Eva EPE: {eva_epe}/{self.num_measure_points}; pass@1: {pass_k(epe_list, 1)}; pass@15: {pass_k(epe_list, 15)};")
+            logging.info(f"my case{self.case_id}; total: {self.total_step_count}, step {self.step_count}; Eva L2: {eva_l2:.2f}; Eva PVB: {eva_pvb:.2f};  pass@1: {pass_k(epe_list, 1)}/{self.num_measure_points}; Eva EPE: {eva_epe}; pass@2: {pass_k(epe_list, 2)}; pass@15: {pass_k(epe_list, 15)};")
+            oeva_l2, oeva_pvb, oeva_epe, _ = evaluation.evaluate(best_mask, self.target, self.litho, device=self.device, scale=1, shots=False)
+            logging.info(f"o  case{self.case_id}; total: {self.total_step_count}, step {self.step_count}; Eva L2: {oeva_l2:.2f}; Eva PVB: {oeva_pvb:.2f}; Eva EPE: {oeva_epe}/{self.num_measure_points};")
             reward = -(eva_l2 + eva_epe * self.epe_weight)
             self.previous_reward = reward
         except Exception as e:
@@ -168,7 +170,7 @@ class PolygonEnv(gym.Env):
             torch.save(action, f'{self.output_dir}/action_i{self.total_step_count}_r_{-reward:.2f}_l2_{eva_l2:.2f}_epe_{int(eva_epe)}.pt')
             torch.save(epe_list, f'{self.output_dir}/epe_list_i{self.total_step_count}.pt')
             with open(self.csv_file, 'a+') as f:
-                f.write(f"{self.total_step_count},{-reward},{self.max_reward},{eva_l2},{eva_epe},{self.min_epe},{pass_k(epe_list, 15)},{pass_k(epe_list, 1)},{eva_pvb},\n")
+                f.write(f"{self.total_step_count},{-reward},{self.max_reward},{eva_l2},{eva_epe},{self.min_epe},{pass_k(epe_list, 15)},{pass_k(epe_list, 1)},{oeva_epe},{eva_pvb},\n")
 
         if reward > self.max_reward:
             self.max_reward = reward
@@ -176,12 +178,12 @@ class PolygonEnv(gym.Env):
             torch.save(action, f'{self.output_dir}/action_i{self.total_step_count}_r_{-reward:.2f}_l2_{eva_l2:.2f}_epe_{int(eva_epe)}.pt')
             torch.save(epe_list, f'{self.output_dir}/epe_list_i{self.total_step_count}.pt')
             with open(self.csv_file, 'a+') as f:
-                f.write(f"{self.total_step_count},{-reward},{self.max_reward},{eva_l2},{eva_epe},{self.min_epe},{pass_k(epe_list, 15)},{pass_k(epe_list, 1)},{eva_pvb},\n")
+                f.write(f"{self.total_step_count},{-reward},{self.max_reward},{eva_l2},{eva_epe},{self.min_epe},{pass_k(epe_list, 15)},{pass_k(epe_list, 1)},{oeva_epe},{eva_pvb},\n")
         if eva_epe < self.min_epe:
             self.min_epe = eva_epe
             save_path = f'{self.output_dir}/edge_params_i{self.total_step_count}_r_{-reward:.2f}_l2_{eva_l2:.2f}_epe_{int(eva_epe)}.pt'
             with open(self.csv_file, 'a+') as f:
-                f.write(f"{self.total_step_count},{-reward},{self.max_reward},{eva_l2},{eva_epe},{self.min_epe},{pass_k(epe_list, 15)},{pass_k(epe_list, 1)},{eva_pvb},\n")
+                f.write(f"{self.total_step_count},{-reward},{self.max_reward},{eva_l2},{eva_epe},{self.min_epe},{pass_k(epe_list, 15)},{pass_k(epe_list, 1)},{oeva_epe},{eva_pvb},\n")
             if not os.path.exists(save_path):
                 torch.save(edge_params_bk, save_path)
                 torch.save(action, f'{self.output_dir}/action_i{self.total_step_count}_r_{-reward:.2f}_l2_{eva_l2:.2f}_epe_{int(eva_epe)}.pt')

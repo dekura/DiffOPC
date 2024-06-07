@@ -66,7 +66,7 @@ class Basic:
 
 
 EPE_CONSTRAINT = 1
-EPE_CHECK_INTERVEL = 80
+EPE_CHECK_INTERVEL = 40
 MIN_EPE_CHECK_LENGTH = 80
 EPE_CHECK_START_INTERVEL = 40
 
@@ -159,6 +159,8 @@ def check(image, sample, target, direction):
             outer = sample + torch.tensor([0, EPE_CONSTRAINT], dtype=sample.dtype, device=sample.device)
             inner = sample[image[inner[:, 0].long(), inner[:, 1].long()] == 0, :]
             outer = sample[image[outer[:, 0].long(), outer[:, 1].long()] == 1, :]
+        else:
+            raise ValueError("Invalid sample point")
 
     if direction == "h":
         if (target[sample[0, 0].long() + 1, sample[0, 1].long()] == 1) and (
@@ -176,6 +178,8 @@ def check(image, sample, target, direction):
             outer = sample + torch.tensor([EPE_CONSTRAINT, 0], dtype=sample.dtype, device=sample.device)
             inner = sample[image[inner[:, 0].long(), inner[:, 1].long()] == 0, :]
             outer = sample[image[outer[:, 0].long(), outer[:, 1].long()] == 1, :]
+        else:
+            raise ValueError("Invalid sample point")
 
     return inner, outer
 

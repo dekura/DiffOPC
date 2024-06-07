@@ -1,13 +1,29 @@
 #!/bin/bash
 
-# python=/home/scratch.guojinc_sw/miniconda3/envs/gym/bin/python
-python=/home/local/eda13/gc29434/miniconda3/envs/dopc/bin/python
+# Get command line arguments
+sid=$1
+gpu_id=$2
 
-# data_idx=3
-device_id=0
+# Check if the start index (sid) is provided
+if [ -z "$sid" ]; then
+    echo "Usage: $0 <start_idx> <gpu_id>"
+    exit 1
+fi
 
-data_idxs=(1 2 3 4 5 6 7 8 9 10)
+# Check if the GPU ID is provided
+if [ -z "$gpu_id" ]; then
+    echo "Please specify a GPU ID."
+    exit 1
+fi
 
-for data_idx in ${data_idxs[@]}; do
-    $python src/rlopc.py solver.device_id=$device_id data.data_idx=$data_idx
-done
+# Set the path to the Python environment
+python=/home/scratch.guojinc_sw/miniconda3/envs/gym/bin/python
+
+# Calculate end_idx
+end_idx=$(($sid + 1))
+
+# Print the GPU device, start_idx, and end_idx being used
+echo "ICCAD13 Device: $gpu_id Using start_idx: $sid, end_idx: $end_idx"
+
+# Run the Python script with parameters
+$python src/rlopc.py data=rl solver.device_id=$gpu_id data.start_idx=$sid data.end_idx=$end_idx

@@ -1,7 +1,6 @@
 import sys
-
 sys.path.append(".")
-
+import cv2
 import numpy as np
 import torch
 import torch.nn.functional as func
@@ -65,11 +64,12 @@ class Basic:
             pvband = torch.sum(binaryMax != binaryMin)
         return mask, binaryNom
 
-
-EPE_CONSTRAINT = 1
-EPE_CHECK_INTERVEL = 40
-MIN_EPE_CHECK_LENGTH = 80
-EPE_CHECK_START_INTERVEL = 40
+DEFAULT_EPE_CHECK_CONSTS = {
+    'EPE_CONSTRAINT' : 1,
+    'EPE_CHECK_INTERVEL' : 40,
+    'MIN_EPE_CHECK_LENGTH' : 80,
+    'EPE_CHECK_START_INTERVEL' : 40
+}
 
 
 def boundaries(target):
@@ -143,7 +143,7 @@ def boundaries(target):
     return vposes.float(), hposes.float()
 
 
-def check(image, sample, target, direction):
+def check(image, sample, target, direction, EPE_CONSTRAINT=1):
     if direction == "v":
         if (target[sample[0, 0].long(), sample[0, 1].long() + 1] == 1) and (
             target[sample[0, 0].long(), sample[0, 1].long() - 1] == 0
@@ -160,6 +160,8 @@ def check(image, sample, target, direction):
             outer = sample + torch.tensor([0, EPE_CONSTRAINT], dtype=sample.dtype, device=sample.device)
             inner = sample[image[inner[:, 0].long(), inner[:, 1].long()] == 0, :]
             outer = sample[image[outer[:, 0].long(), outer[:, 1].long()] == 1, :]
+        else:
+            raise ValueError("Invalid sample point")
 
     if direction == "h":
         if (target[sample[0, 0].long() + 1, sample[0, 1].long()] == 1) and (
@@ -177,11 +179,17 @@ def check(image, sample, target, direction):
             outer = sample + torch.tensor([EPE_CONSTRAINT, 0], dtype=sample.dtype, device=sample.device)
             inner = sample[image[inner[:, 0].long(), inner[:, 1].long()] == 0, :]
             outer = sample[image[outer[:, 0].long(), outer[:, 1].long()] == 1, :]
+        else:
+            raise ValueError("Invalid sample point")
 
     return inner, outer
 
 
-def epecheck(mask, target, vposes, hposes):
+def epecheck(mask, target, vposes, hposes, check_consts):
+    EPE_CONSTRAINT = check_consts["EPE_CONSTRAINT"]
+    EPE_CHECK_INTERVEL = check_consts["EPE_CHECK_INTERVEL"]
+    EPE_CHECK_START_INTERVEL = check_consts["EPE_CHECK_START_INTERVEL"]
+    MIN_EPE_CHECK_LENGTH = check_consts["MIN_EPE_CHECK_LENGTH"]
     """
     input: binary image tensor: (b, c, x, y); vertical points pair vposes: (N_v,4,2); horizontal points pair: (N_h, 4, 2), target image (b, c, x, y)
     output the total number of epe violations
@@ -197,7 +205,7 @@ def epecheck(mask, target, vposes, hposes):
         if (vposes[idx, 0, 1] - vposes[idx, 0, 0]) <= MIN_EPE_CHECK_LENGTH:
             sample = center
             epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
-            v_in_site, v_out_site = check(mask, sample, target, "v")
+            v_in_site, v_out_site = check(mask, sample, target, "v", EPE_CONSTRAINT)
         else:
             sampleY = torch.cat(
                 (
@@ -216,7 +224,7 @@ def epecheck(mask, target, vposes, hposes):
             sample = vposes[idx, :, 0].repeat(sampleY.shape[0], 1)
             sample[:, 0] = sampleY
             epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
-            v_in_site, v_out_site = check(mask, sample, target, "v")
+            v_in_site, v_out_site = check(mask, sample, target, "v", EPE_CONSTRAINT)
         inner = inner + v_in_site.shape[0]
         outer = outer + v_out_site.shape[0]
         vioMap[v_in_site[:, 0].long(), v_in_site[:, 1].long()] = 1
@@ -228,7 +236,7 @@ def epecheck(mask, target, vposes, hposes):
         if (hposes[idx, 1, 1] - hposes[idx, 1, 0]) <= MIN_EPE_CHECK_LENGTH:
             sample = center
             epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
-            v_in_site, v_out_site = check(mask, sample, target, "h")
+            v_in_site, v_out_site = check(mask, sample, target, "h", EPE_CONSTRAINT)
         else:
             sampleX = torch.cat(
                 (
@@ -247,12 +255,96 @@ def epecheck(mask, target, vposes, hposes):
             sample = hposes[idx, :, 0].repeat(sampleX.shape[0], 1)
             sample[:, 1] = sampleX
             epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
-            v_in_site, v_out_site = check(mask, sample, target, "h")
+            v_in_site, v_out_site = check(mask, sample, target, "h", EPE_CONSTRAINT)
         inner = inner + v_in_site.shape[0]
         outer = outer + v_out_site.shape[0]
         vioMap[v_in_site[:, 0].long(), v_in_site[:, 1].long()] = 1
         vioMap[v_out_site[:, 0].long(), v_out_site[:, 1].long()] = 1
     return inner, outer, vioMap
+
+
+
+def epemap(target, vposes, hposes, check_consts):
+    EPE_CONSTRAINT = check_consts["EPE_CONSTRAINT"]
+    EPE_CHECK_INTERVEL = check_consts["EPE_CHECK_INTERVEL"]
+    EPE_CHECK_START_INTERVEL = check_consts["EPE_CHECK_START_INTERVEL"]
+    MIN_EPE_CHECK_LENGTH = check_consts["MIN_EPE_CHECK_LENGTH"]
+    """
+    input: binary image tensor: (b, c, x, y); vertical points pair vposes: (N_v,4,2); horizontal points pair: (N_h, 4, 2), target image (b, c, x, y)
+    output the total number of epe violations
+    """
+    epeMap = torch.zeros_like(target)
+    samples = []
+    epe_types = []
+    for idx in range(vposes.shape[0]):
+        center = (vposes[idx, :, 0] + vposes[idx, :, 1]) / 2
+        center = center.int().float().unsqueeze(0)  # (1, 2)
+        if (vposes[idx, 0, 1] - vposes[idx, 0, 0]) <= MIN_EPE_CHECK_LENGTH:
+            sample = center
+            epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
+            samples.append(sample)
+            epe_types.extend(["V"])
+        else:
+            sampleY = torch.cat(
+                (
+                    torch.arange(
+                        vposes[idx, 0, 0] + EPE_CHECK_START_INTERVEL,
+                        center[0, 0] + 1,
+                        step=EPE_CHECK_INTERVEL,
+                    ),
+                    torch.arange(
+                        vposes[idx, 0, 1] - EPE_CHECK_START_INTERVEL,
+                        center[0, 0],
+                        step=-EPE_CHECK_INTERVEL,
+                    ),
+                )
+            ).unique()
+            sample = vposes[idx, :, 0].repeat(sampleY.shape[0], 1)
+            sample[:, 0] = sampleY
+            epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
+            samples.append(sample)
+            epe_types.extend(["V"] * sample.shape[0])
+
+    for idx in range(hposes.shape[0]):
+        center = (hposes[idx, :, 0] + hposes[idx, :, 1]) / 2
+        center = center.int().float().unsqueeze(0)
+        if (hposes[idx, 1, 1] - hposes[idx, 1, 0]) <= MIN_EPE_CHECK_LENGTH:
+            sample = center
+            epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
+            samples.append(sample)
+            epe_types.extend(["H"])
+        else:
+            sampleX = torch.cat(
+                (
+                    torch.arange(
+                        hposes[idx, 1, 0] + EPE_CHECK_START_INTERVEL,
+                        center[0, 1] + 1,
+                        step=EPE_CHECK_INTERVEL,
+                    ),
+                    torch.arange(
+                        hposes[idx, 1, 1] - EPE_CHECK_START_INTERVEL,
+                        center[0, 1],
+                        step=-EPE_CHECK_INTERVEL,
+                    ),
+                )
+            ).unique()
+            sample = hposes[idx, :, 0].repeat(sampleX.shape[0], 1)
+            sample[:, 1] = sampleX
+            epeMap[sample[:, 0].long(), sample[:, 1].long()] = 1
+            samples.append(sample)
+            epe_types.extend(["H"] * sample.shape[0])
+    merged_samples = torch.cat(samples, dim=0)
+    assert len(epe_types) == merged_samples.shape[0]
+    return epeMap, merged_samples, epe_types
+
+def get_epe_map(target, check_consts=None):
+    if check_consts is None:
+        check_consts = DEFAULT_EPE_CHECK_CONSTS
+        print(f"get_epe_map: using default check consts: {check_consts}")
+    with torch.no_grad():
+        vposes, hposes = boundaries(target)
+        epeMap, epe_samples, epe_types = epemap(target, vposes, hposes, check_consts=check_consts)
+    return epeMap, epe_samples, epe_types
 
 
 class EPEChecker:
@@ -261,10 +353,14 @@ class EPEChecker:
         litho: LithoSim,
         device: torch.device,
         thresh=0.5,
+        check_consts=None,
     ):
         self._litho = litho
         self._thresh = thresh
         self._device = device
+        self.check_consts = check_consts
+        if self.check_consts is None:
+            self.check_consts = DEFAULT_EPE_CHECK_CONSTS
 
     def run(self, mask, target, scale=1):
         if not isinstance(mask, torch.Tensor):
@@ -280,7 +376,7 @@ class EPEChecker:
             binaryNom = torch.zeros_like(printedNom)
             binaryNom[printedNom >= self._thresh] = 1
             vposes, hposes = boundaries(target)
-            epeIn, epeOut, _ = epecheck(binaryNom, target, vposes, hposes)
+            epeIn, epeOut, _ = epecheck(binaryNom, target, vposes, hposes, check_consts=self.check_consts)
         return epeIn, epeOut
 
 
@@ -323,19 +419,97 @@ class ShotCounter:
         return len(rectangles)
 
 
-def evaluate(mask, target, litho, device, scale=1, shots=False, verbose=False):
+def evaluate(mask, target, litho, device, check_consts=None, scale=1, shots=False, verbose=False):
+    if check_consts is None:
+        check_consts = DEFAULT_EPE_CHECK_CONSTS
+        print(f"evaluate: using default check consts: {check_consts}")
     test = Basic(litho=litho, thresh=0.5, device=device)
-    epeCheck = EPEChecker(litho=litho, thresh=0.5, device=device)
-    shotCount = ShotCounter(litho=litho, thresh=0.5, device=device)
+    epeCheck = EPEChecker(litho=litho, thresh=0.5, device=device, check_consts=check_consts)
+    if shots:
+        shotCount = ShotCounter(litho=litho, thresh=0.5, device=device)
 
     l2, pvb = test.run(mask, target, scale=scale)
     epeIn, epeOut = epeCheck.run(mask, target, scale=scale)
     epe = epeIn + epeOut
-    nshot = shotCount.run(mask, shape=(512, 512)) if shots else -1
+    if shots:
+        nshot = shotCount.run(mask, shape=(512, 512))
+    else:
+        nshot = -1
     if verbose:
         print(f"[{maskfile}]: L2 {l2:.0f}; PVBand {pvb:.0f}; EPE {epe:.0f}; Shot: {nshot:.0f}")
 
     return l2, pvb, epe, nshot
+
+
+class Evaluater:
+    def __init__(
+        self,
+        target,
+        litho: LithoSim,
+        device,
+        check_consts=None,
+        epe_range=15,
+        scale=1, shots=False, verbose=False):
+        if not isinstance(target, torch.Tensor):
+            target = torch.tensor(target, dtype=REALTYPE, device=device)
+        if check_consts is None:
+            check_consts = DEFAULT_EPE_CHECK_CONSTS
+            print(f"Evaluater: using default check consts: {check_consts}")
+        else:
+            self.check_consts = check_consts
+        self.target = target
+        self.litho = litho
+        self.device = device
+        self.scale = scale
+        self.shots = shots
+        self.verbose = verbose
+        self.epe_range = epe_range
+        _, epe_samples, epe_types = get_epe_map(target, check_consts=self.check_consts)
+        epe_samples = epe_samples[:, [1, 0]]
+        self.epe_points = epe_samples
+        self.epe_types = epe_types
+        self.epe_values = [0] * len(epe_types)
+        self.epe_values = torch.tensor(self.epe_values, dtype=REALTYPE, device=device)
+
+
+    def basic(self, mask):
+        test = Basic(self.litho, self.device, thresh=0.5)
+        l2, pvb = test.run(mask, self.target, self.scale)
+        return l2, pvb
+
+    def epe(self, mask):
+        if not isinstance(mask, torch.Tensor):
+            mask = torch.tensor(mask, dtype=REALTYPE, device=self.device)
+        with torch.no_grad():
+            mask[mask >= 0.5] = 1.0
+            mask[mask < 0.5] = 0.0
+            if self.scale != 1:
+                mask = torch.nn.functional.interpolate(mask[None, None, :, :], scale_factor=self.scale, mode="nearest")[0, 0]
+            printedNom, _, _ = self.litho(mask)
+            binaryNom = torch.zeros_like(printedNom)
+            binaryNom[printedNom >= 0.5] = 1
+            D = torch.abs(binaryNom - self.target)
+            for idx, epe_point in enumerate(self.epe_points):
+                x = epe_point[0].int()
+                y = epe_point[1].int()
+                if "H" in self.epe_types[idx]:
+                    D2 = D[y - self.epe_range : y + self.epe_range, x]
+                    D2 = torch.sum(D2)
+                elif "V" in self.epe_types[idx]:
+                    D2 = D[y, x - self.epe_range : x + self.epe_range]
+                    D2 = torch.sum(D2)
+                else:
+                    raise ValueError(f"Unknown segment type: {self.epe_types[idx]}")
+                self.epe_values[idx] = D2
+            total_epe = torch.sum(self.epe_values)
+        return total_epe.item(), self.epe_values
+
+    def run(self, mask):
+        l2, pvb = self.basic(mask)
+        epe, epe_list = self.epe(mask)
+        if self.verbose:
+            print(f"L2 {l2:.0f}; PVBand {pvb:.0f}; EPE {epe:.0f};")
+        return l2, pvb, epe, epe_list
 
 
 if __name__ == "__main__":

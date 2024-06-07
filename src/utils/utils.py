@@ -129,3 +129,7 @@ def yaml2Cfg(yaml_path: str) -> DictConfig:
     cfg = OmegaConf.to_container(cfg, resolve=True, throw_on_missing=True)
     log.info(f"Loaded config from yaml! <yaml_path={yaml_path}>")
     return cfg
+
+
+def pass_k(arr, k):
+    return (arr >= k).sum().item()

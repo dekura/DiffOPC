@@ -293,22 +293,22 @@ class EdgeILTSolver:
 
 
     def cal_epe_loss(self, target, printedNom, metadata):
-        D = torch.square(target - printedNom)
+        D = torch.abs(target - printedNom)
         epe_points = metadata["epe_points"]
         epe_types = metadata["epe_types"]
         epe_loss = 0
-        epe_range = 1
+        epe_range = 15
         for idx, epe_point in enumerate(epe_points):
             x = epe_point[0].int()
             y = epe_point[1].int()
             if "H" in epe_types[idx]:
                 D2 = D[y - epe_range : y + epe_range, x]
                 D2 = torch.sum(D2)
-                D2 = torch.sigmoid(D2 * self._config["SigmoidSteepness"])
+                # D2 = torch.sigmoid(D2 * self._config["SigmoidSteepness"])
             elif "V" in epe_types[idx]:
                 D2 = D[y, x - epe_range : x + epe_range]
                 D2 = torch.sum(D2)
-                D2 = torch.sigmoid(D2 * self._config["SigmoidSteepness"])
+                # D2 = torch.sigmoid(D2 * self._config["SigmoidSteepness"])
             else:
                 # test the corner segment
                 raise ValueError(f"Unknown segment type: {epe_types[idx]}")

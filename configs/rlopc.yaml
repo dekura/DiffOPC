@@ -7,8 +7,8 @@ defaults:
   - litho: default
   - solver: default
   - opc: rl
-  - data: rl
-  - rl: default
+  - data: rl_single
+  - rl: epe
   - logger: aim # set logger here or use command line (e.g. `python train.py logger=tensorboard`)
   - paths: default
   - extras: default

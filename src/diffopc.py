@@ -81,11 +81,11 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     for m in eval_metrics:
         metric_dict["eval_" + m] = []
 
+    log.info(f"Evaluater using consts: {cfg.opc.EPE_CHECK_CONSTS}")
     # for _, data in enumerate(data_loader):
     for i in range(len(dataset)):
         data = dataset[i]
         target, edge_params, metadata, data_idx = data
-        log.info(f"Evaluating data {data_idx} using consts: {cfg.opc.EPE_CHECK_CONSTS}")
         evaluater = Evaluater(target, litho, device, cfg.opc.EPE_CHECK_CONSTS)
         begin = time.time()
         _, _, _, best_mask, best_mask_iter = opc_model.solve(
@@ -104,7 +104,9 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
                 f"[Testcase {data_idx}]: L2 {l2:.0f}; PVBand {pvb:.0f}; EPE {epe:.0f}; Shot: {shot:.0f}; BestIter: {best_mask_iter} SolveTime: {runtime:.2f}s"
             )
             eva_l2, eva_pvb, eva_epe, epe_list = evaluater.run(best_mask)
-            log.info(f"my case{data_idx}; Eva L2: {eva_l2:.0f}; Eva PVB: {eva_pvb:.0f};  pass@1: {pass_k(epe_list, 1)}; Eva EPE: {eva_epe}; pass@15: {pass_k(epe_list, 15)};")
+            log.info(f"[my case{data_idx}]: Eva L2: {eva_l2:.0f}; Eva PVB: {eva_pvb:.0f};  pass@1: {pass_k(epe_list, 1)}; Eva EPE: {eva_epe}; pass@15: {pass_k(epe_list, 15)};")
+            torch.save(epe_list.cpu(), f"{cfg.paths.output_dir}/epe_case{data_idx}.pt")
+            log.info(f"Saved epe list to {cfg.paths.output_dir}/epe_case{data_idx}.pt")
 
     object_dict = {
         "cfg": cfg,

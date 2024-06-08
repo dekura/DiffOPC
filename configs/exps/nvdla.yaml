@@ -11,3 +11,4 @@ defaults:
 # this allows you to overwrite only specified parameters
 
 tags: ["nvdla"]
+task_name: "nvdla"

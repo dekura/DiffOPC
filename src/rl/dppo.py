@@ -139,7 +139,12 @@ class PolygonEnv(gym.Env):
 
     def step(self, action):
         # Apply action to movable vertices based on the movement type
-        action = torch.tensor(action, dtype=torch.float32)
+        if self.total_step_count == 0:
+            action = torch.tensor(action, dtype=torch.float32)
+            action = torch.full_like(action, self.max_action)
+            print(f"action at step 0: {action}")
+        else:
+            action = torch.tensor(action, dtype=torch.float32)
         self.vertices[self.movable_indices] = self.original_vertices[self.movable_indices] + (action[self.movable_indices] - self.max_action).unsqueeze(1) * self.action_mask[self.movable_indices]
         self.measure_points[self.measure_indices] = self.original_measure_points[self.measure_indices] + (action[self.measure_indices] - self.max_action).unsqueeze(1) * self.action_mask[self.measure_indices]
         self.metadata['epe_points'] = self.measure_points.clone().detach().to(self.device)
@@ -152,8 +157,8 @@ class PolygonEnv(gym.Env):
             return (arr >= k).sum().item()
 
         # Add error catch here.
+        loss, l2, epe, pvb, best_mask = self.get_reward(edge_params)
         try:
-            loss, l2, epe, pvb, best_mask = self.get_reward(edge_params)
             eva_l2, eva_pvb, eva_epe, epe_list = self.evaluater.run(best_mask)
             self.aim_logger.track({'eval_l2': eva_l2, 'eval_pvb': eva_pvb, 'eval_epe': eva_epe}, step=self.total_step_count)
             logging.info(f"my case{self.case_id}; total: {self.total_step_count}, step {self.step_count}; Eva L2: {eva_l2:.2f}; Eva PVB: {eva_pvb:.2f};  pass@1: {pass_k(epe_list, 1)}/{self.num_measure_points}; Eva EPE: {eva_epe}; pass@2: {pass_k(epe_list, 2)}; pass@15: {pass_k(epe_list, 15)};")

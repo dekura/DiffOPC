@@ -109,7 +109,7 @@ class PolygonEnv(gym.Env):
                 else:
                     self.action_mask[i, 1] = 1 # Allow vertical movement
         for i in range(self.num_measure_points):
-            if self.measure_point_types[i] == 'H':
+            if self.measure_points_types[i] == 'H':
                 self.measure_mask[i, 1] = 1
             else:
                 self.measure_mask[i, 0] = 1
@@ -135,7 +135,12 @@ class PolygonEnv(gym.Env):
 
     def step(self, action):
         # Apply action to movable vertices based on the movement type
-        action = torch.tensor(action, dtype=torch.float32)
+        if self.total_step_count == 0:
+            action = torch.tensor(action, dtype=torch.float32)
+            action = torch.full_like(action, self.max_action)
+            print(f"action at step 0: {action}")
+        else:
+            action = torch.tensor(action, dtype=torch.float32)
         self.vertices[self.movable_indices] = self.original_vertices[self.movable_indices] + (action[:self.num_movable_vertices] - self.max_action).unsqueeze(1) * self.action_mask[self.movable_indices]
         self.measure_points = self.original_measure_points + (action[self.num_movable_vertices:] - self.max_action).unsqueeze(1) * self.measure_mask
         self.metadata['epe_points'] = self.measure_points.clone().detach().to(self.device)

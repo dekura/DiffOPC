@@ -17,7 +17,7 @@ if [ -z "$gpu_id" ]; then
 fi
 
 # Set the path to the Python environment
-python=/home/scratch.guojinc_sw/miniconda3/envs/gym/bin/python
+python=/home/local/eda13/gc29434/miniconda3/envs/dopc/bin/python
 
 # Calculate end_idx
 end_idx=$(($sid + 1))

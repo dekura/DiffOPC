@@ -1,4 +1,4 @@
-total_rl_steps: 2000
+total_rl_steps: 2
 
 
 env:
@@ -6,5 +6,5 @@ env:
   max_action: 20
   max_space: ${opc.TileSizeX}
   epe_weight: ${opc.WeightEPE}
-  step_per_epoch: 5
+  step_per_epoch: 2
   output_dir: ./outputs

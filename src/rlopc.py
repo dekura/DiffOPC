@@ -95,13 +95,6 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
                 metadata=metadata, device=device, aim_logger=logger[0])
         model = PPO("MlpPolicy", env, verbose=1, n_steps=cfg.rl.env.step_per_epoch)
         model.learn(total_timesteps=cfg.rl.total_rl_steps)
-        obs, _ = env.reset()
-        done = False
-        while not done:
-            action, _ = model.predict(obs)
-            obs, reward, env_done, truncated, _ = env.step(action)
-            done = env_done
-            print(f"Reward: {reward:.4f}")
         runtime = time.time() - begin
         print(f"Runtime: {runtime:.4f}")
         torch.cuda.empty_cache()

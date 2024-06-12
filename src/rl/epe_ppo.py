@@ -109,7 +109,7 @@ class PolygonEnv(gym.Env):
                 else:
                     self.action_mask[i, 1] = 1 # Allow vertical movement
         for i in range(self.num_measure_points):
-            if self.measure_point_types[i] == 'H':
+            if self.measure_points_types[i] == 'H':
                 self.measure_mask[i, 1] = 1
             else:
                 self.measure_mask[i, 0] = 1

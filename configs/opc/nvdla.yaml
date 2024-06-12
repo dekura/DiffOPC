@@ -11,21 +11,21 @@ OPT: "adam" # 'adam' or 'sgd'
 
 TileSizeX: 2560
 TileSizeY: 2560
-OffsetX: 0
-OffsetY: 0
-ILTSizeX: 2560
-ILTSizeY: 2560
+OffsetX: 400
+OffsetY: 400
+ILTSizeX: 2160
+ILTSizeY: 2160
 SEG_LENGTH: 80
 DownScale: 1
 
 # SRAF parameters
-IsInsertSRAF: false
+IsInsertSRAF: true
 SRAF_FORBIDDEN: 40
 SRAF_ITERATIONS: 80
-SRAF_contour_area: 400
+SRAF_contour_area: 500
 SRAF_threshold_min: 0.2
 SRAF_min_contour_wh_rule: 40
-SRAF_initial_sraf_wh: 60
+SRAF_initial_sraf_wh: 80
 
 # Debug parameters
 VISUAL_DEBUG: 0

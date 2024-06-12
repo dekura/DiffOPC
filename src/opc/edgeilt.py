@@ -190,6 +190,7 @@ class EdgeILT(nn.Module):
 
     def forward(self, edge_params, metadata, iter_idx):
         edge_params = StraightThroughEstimator.apply(edge_params)
+        edge_params = torch.clamp(edge_params, min=1, max=metadata["img_shape"][0]-1)
         edge_params = EdgeMerger.apply(edge_params, metadata)
         mask = Binarize.apply(edge_params, metadata, iter_idx)
         mask.retain_grad()

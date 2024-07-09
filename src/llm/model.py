@@ -25,23 +25,24 @@ def json2feat_df(json_file):
     features_df = df[feature_columns].copy()
     features_df.columns = features_df.columns.str.replace('features.', '')
     # features_df.loc[:, 'K'] = df['result.K']
-    features_df[['K', 'case_id', 'epe_id']] = df[['result.K', 'case_id', 'epe_id']]
+    features_df[['mp_velocity', 'case_id', 'epe_id', 'K']] = df[['location.mp_velocity', 'case_id', 'epe_id', 'result.K']]
     return features_df
 
 
 def get_dataname(base_dir):
-    pattern = r'\./(.*?)_feature/'
+    pattern = r'/(.*?)_feature/'
     match = re.search(pattern, base_dir)
     if match:
         dataname = match.group(1)
     else:
         raise ValueError('Dataset name not found.')
+    # print(f'Dataset name: {dataname}')
     return dataname
 
 def fit_predict(model, model_name, X, y):
     # X = features_df.drop(columns=['K'])
     # y = features_df['K']
-    print(f'Fitting {model_name} model')
+    # print(f'Fitting {model_name} model')
     X_encoded = pd.get_dummies(X, drop_first=True)
     model.fit(X_encoded, y)
     y_pred = model.predict(X_encoded)
@@ -49,33 +50,34 @@ def fit_predict(model, model_name, X, y):
     report_df = pd.DataFrame(report).transpose()
     return y_pred, report_df
 
-def test_by_case(base_dir):
+def test_by_case(base_dir, case_id):
     dataname = get_dataname(base_dir)
     model_list = {
         'DecisionTree': DecisionTreeClassifier,
         'RandomForest': RandomForestClassifier,
         'XGBoost': XGBClassifier
     }
-    for i in range(1, 11):
-        json_file = f'{base_dir}/case_{i}/case{i}_info.json'
-        features_df = json2feat_df(json_file)
-        results_df = features_df.copy()
-        X = features_df.drop(columns=['K', 'case_id', 'epe_id'])
-        y = features_df['K']
-        print(f'Case {i}: {X.shape[0]} samples')
-        for model_name, model in model_list.items():
-            if model_name == "XGBoost":
-                y = y+1
-            y_pred, report_df = fit_predict(model(), model_name, X, y)
-            if model_name == "XGBoost":
-                y_pred = y_pred - 1
-            results_df[f'K_{model_name}_pred'] = y_pred
-            report_dir = f'./report/{dataname}'
-            os.makedirs(report_dir, exist_ok=True)
-            report_df.to_csv(f'{report_dir}/case{i}_{model_name}.csv')
-            # print(f'{model_name} report: \n{report_df}')
-        print(results_df)
-        print('\n'*3)
+    # for i in range(1, 11):
+    json_file = f'{base_dir}/case_{case_id}/case{case_id}_info.json'
+    features_df = json2feat_df(json_file)
+    results_df = features_df.copy()
+    X = features_df.drop(columns=['mp_velocity', 'case_id', 'epe_id', 'K'])
+    y = features_df['K']
+    # print(f'Case {case_id}: {X.shape[0]} samples')
+    for model_name, model in model_list.items():
+        if model_name == "XGBoost":
+            y = y+1
+        y_pred, report_df = fit_predict(model(), model_name, X, y)
+        if model_name == "XGBoost":
+            y_pred = y_pred - 1
+        results_df[f'K_{model_name}_pred'] = y_pred
+        report_dir = f'./report/{dataname}'
+        os.makedirs(report_dir, exist_ok=True)
+        report_df.to_csv(f'{report_dir}/case{case_id}_{model_name}.csv')
+        # print(f'{model_name} report: \n{report_df}')
+    # print(results_df)
+    # print('\n'*3)
+    return results_df
 
 def test_all(base_dir):
     dataname = get_dataname(base_dir)
@@ -100,12 +102,10 @@ def test_all(base_dir):
         if model_name == "XGBoost":
             y_pred = y_pred - 1
         big_results_df[f'K_{model_name}_pred'] = y_pred
-        # print(f"predict: {y_pred}")
         report_dir = f'./report/{dataname}'
         os.makedirs(report_dir, exist_ok=True)
         report_all.to_csv(f'{report_dir}/all_{model_name}.csv')
         # print(f'{model_name} report: \n{report_all}')
-        # print('\n'*3)
     print(big_results_df)
 
 

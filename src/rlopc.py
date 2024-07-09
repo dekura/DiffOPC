@@ -87,8 +87,8 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         target, edge_params, vertices_params, metadata, data_idx = data
         log.info(f"Evaluating data {data_idx} using consts: {cfg.opc.EPE_CHECK_CONSTS}")
         evaluater = Evaluater(target, litho, device, cfg.opc.EPE_CHECK_CONSTS)
-        begin = time.time()
         assert torch.equal(edge_params, vertices_to_edges(vertices_params, metadata["polygon_ids"])), "Edge params do not match vertices params"
+        begin = time.time()
         env = hydra.utils.instantiate(cfg.rl.env,
                 vertices=vertices_params, target=target,
                 litho=litho, opc_model=opc_model, evaluater=evaluater, case_id=data_idx,

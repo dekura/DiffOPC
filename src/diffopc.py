@@ -74,8 +74,7 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     log.info("Instantiating loggers...")
     logger: List[Logger] = instantiate_loggers(cfg.get("logger"))
 
-    eval_metrics = ["l2", "pvb", "epe", "shot", "runtime", "iter"]
-
+    eval_metrics = ["l2", "pvb", "iccad_epe", "shot", "runtime", "iter", "epe_D", "Dgt1", "Dgt15"]
     metric_dict = {}
 
     for m in eval_metrics:
@@ -93,18 +92,23 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         )
         runtime = time.time() - begin
         if cfg.get("eval"):
+            # Original evaluation
             l2, pvb, epe, shot = evaluation.evaluate(best_mask, target, litho, device=device, check_consts=cfg.opc.EPE_CHECK_CONSTS, scale=1, shots=cfg.opc.eval_shot)
             metric_dict["eval_l2"].append(l2)
             metric_dict["eval_pvb"].append(pvb)
-            metric_dict["eval_epe"].append(epe)
+            metric_dict["eval_iccad_epe"].append(epe)
             metric_dict["eval_shot"].append(shot)
             metric_dict["eval_runtime"].append(runtime)
             metric_dict["eval_iter"].append(best_mask_iter)
             log.info(
                 f"[Testcase {data_idx}]: L2 {l2:.0f}; PVBand {pvb:.0f}; EPE {epe:.0f}; Shot: {shot:.0f}; BestIter: {best_mask_iter} SolveTime: {runtime:.2f}s"
             )
+            # More detailed EPE evaluation.
             eva_l2, eva_pvb, eva_epe, epe_list = evaluater.run(best_mask)
-            log.info(f"[my case{data_idx}]: Eva L2: {eva_l2:.0f}; Eva PVB: {eva_pvb:.0f};  pass@1: {pass_k(epe_list, 1)}; Eva EPE: {eva_epe}; pass@15: {pass_k(epe_list, 15)};")
+            log.info(f"[my case{data_idx}]: Eva L2: {eva_l2:.0f}; Eva PVB: {eva_pvb:.0f}; Eva EPE: {eva_epe}; pass@1: {pass_k(epe_list, 1)}; pass@15: {pass_k(epe_list, 15)};")
+            metric_dict["eval_epe_D"].append(eva_epe)
+            metric_dict["eval_Dgt1"].append(pass_k(epe_list, 1))
+            metric_dict["eval_Dgt15"].append(pass_k(epe_list, 15))
             torch.save(epe_list.cpu(), f"{cfg.paths.output_dir}/epe_case{data_idx}.pt")
             log.info(f"Saved epe list to {cfg.paths.output_dir}/epe_case{data_idx}.pt")
 

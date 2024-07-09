@@ -164,3 +164,10 @@ outputs_*/
 rllogs.zip
 rllogs
 results_*.zip
+benchmark/llm_feature/*_feature
+benchmark/llm_feature/iccad13/
+benchmark/llm_feature/report
+benchmark/llm_feature/*.ipynb
+benchmark/rl_dump/
+
+

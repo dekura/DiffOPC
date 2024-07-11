@@ -20,7 +20,7 @@ SEG_LENGTH: 80
 DownScale: 1
 
 # SRAF parameters
-IsInsertSRAF: true
+IsInsertSRAF: false
 SRAF_FORBIDDEN: 40
 SRAF_ITERATIONS: 80
 SRAF_contour_area: 500

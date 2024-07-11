@@ -91,7 +91,7 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         evaluater = Evaluater(target, litho, device, cfg.opc.EPE_CHECK_CONSTS)
         assert torch.equal(edge_params, vertices_to_edges(vertices_params, metadata["polygon_ids"])), "Edge params do not match vertices params"
         begin = time.time()
-        llm_base_dir = './benchmark/llm_bench/iccad13_feature/dppo'
+        llm_base_dir = './benchmark/llm_bench/nvdla_feature/dppo'
         case_df = test_by_case(llm_base_dir, data_idx)
         # print(case_df['mp_velocity'])
         # print(metadata['center_epe_points'])

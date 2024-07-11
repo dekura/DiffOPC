@@ -74,9 +74,6 @@ def test_by_case(base_dir, case_id):
         report_dir = f'./report/{dataname}'
         os.makedirs(report_dir, exist_ok=True)
         report_df.to_csv(f'{report_dir}/case{case_id}_{model_name}.csv')
-        # print(f'{model_name} report: \n{report_df}')
-    # print(results_df)
-    # print('\n'*3)
     return results_df
 
 def test_all(base_dir):
@@ -115,6 +112,7 @@ if __name__ == '__main__':
     # test_by_case(base_dir)
     # test_all(base_dir)
 
-    base_dir = './nvdla_feature/dppo'
-    test_by_case(base_dir)
-    test_all(base_dir)
+    # base_dir = './nvdla_feature/dppo'
+    # test_by_case(base_dir)
+    # test_all(base_dir)
+    pass

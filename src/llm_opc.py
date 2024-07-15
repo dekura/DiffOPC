@@ -42,7 +42,7 @@ from src.utils import (
     task_wrapper,
     pass_k,
 )
-from src.llm.model import test_by_case
+from src.llm.tree_model import TreeBuilder
 from stable_baselines3 import PPO
 
 
@@ -78,7 +78,10 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     log.info("Instantiating loggers...")
     logger: List[Logger] = instantiate_loggers(cfg.get("logger"))
 
-    eval_metrics = ["l2", "pvb", "iccad_epe", "shot", "runtime", "iter", "epe_D", "Dgt1", "Dgt15"]
+    log.info(f"Building tree model <{cfg.llm._target_}>")
+    tree: TreeBuilder = hydra.utils.instantiate(cfg.llm)
+
+    eval_metrics = ["l2", "pvb", "iccad_epe", "shot", "runtime", "iter", "epe_D", "Dgt1", "Dgt15", "precision", "recall", "f1-score", "support"]
     metric_dict = {}
 
     for m in eval_metrics:
@@ -91,19 +94,20 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         evaluater = Evaluater(target, litho, device, cfg.opc.EPE_CHECK_CONSTS)
         assert torch.equal(edge_params, vertices_to_edges(vertices_params, metadata["polygon_ids"])), "Edge params do not match vertices params"
         begin = time.time()
-        llm_base_dir = './benchmark/llm_bench/nvdla_feature/dppo'
-        case_df = test_by_case(llm_base_dir, data_idx)
-        # print(case_df['mp_velocity'])
-        # print(metadata['center_epe_points'])
+        case_df, case_report = tree.test_by_case(data_idx)
+        report_dict = case_report.loc['weighted avg'].to_dict()
+        report_info = f"[Testcase {data_idx}]:"
+        for k, v in report_dict.items():
+            metric_dict["eval_" + k].append(v)
+            report_info += f" {k}: {v:.2f};"
+        log.info(report_info)
         llm_epe_points = metadata['center_epe_points'].detach().clone()
         for index, row in case_df.iterrows():
-            pred_K = row['K_DecisionTree_pred']
+            pred_Y = row['Y_DecisionTree_pred']
             mp_velocity = row['mp_velocity']
             epe_id = row['epe_id']
-            opt_distance = torch.tensor(mp_velocity, device=device) * pred_K * 20
-            # print(f'Predicted K: {pred_K}, mp_velocity: {mp_velocity}, opt_distance: {opt_distance}')
+            opt_distance = torch.tensor(mp_velocity, device=device) * tree.revertY2dis(pred_Y)
             llm_epe_points[epe_id] = metadata['center_epe_points'][epe_id] + opt_distance
-            # print(f'original epe point: {metadata["center_epe_points"][epe_id]}, llm epe point: {llm_epe_points[epe_id]}')
         metadata['llm_epe_points'] = llm_epe_points
         metadata['epe_points'] = llm_epe_points.clone().detach()
         _, _, _, _, _, best_mask, best_mask_iter  =  opc_model.solve(target, edge_params, metadata, case_id=data_idx)
@@ -116,7 +120,7 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         metric_dict["eval_runtime"].append(runtime)
         metric_dict["eval_iter"].append(best_mask_iter)
         log.info(
-            f"[Testcase {data_idx}]: L2 {l2:.0f}; PVBand {pvb:.0f}; EPE {epe:.0f}; Shot: {shot:.0f}; BestIter: {best_mask_iter} SolveTime: {runtime:.2f}s")
+            f"[Testcase {data_idx}]: L2 {l2:.0f}; PVBand {pvb:.0f}; ICCAD EPE {epe:.0f}; Shot: {shot:.0f}; BestIter: {best_mask_iter} SolveTime: {runtime:.2f}s")
         eva_l2, eva_pvb, eva_epe, epe_list = evaluater.run(best_mask)
         log.info(f"[my case{data_idx}]: Eva L2: {eva_l2:.0f}; Eva PVB: {eva_pvb:.0f}; Eva EPE: {eva_epe}; pass@1: {pass_k(epe_list, 1)}; pass@15: {pass_k(epe_list, 15)};")
         metric_dict["eval_epe_D"].append(eva_epe)
@@ -144,7 +148,7 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     return metric_dict, object_dict
 
 
-@hydra.main(version_base="1.3", config_path="../configs", config_name="rlopc.yaml")
+@hydra.main(version_base="1.3", config_path="../configs", config_name="llm_opc.yaml")
 def main(cfg: DictConfig) -> Optional[float]:
     """Main entry point for DiffOPC.
 

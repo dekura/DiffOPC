@@ -170,4 +170,4 @@ benchmark/llm_bench/report
 benchmark/llm_bench/*.ipynb
 benchmark/rl_dump/
 report/
-
+benchmark/llm_bench/*.zip

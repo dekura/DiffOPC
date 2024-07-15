@@ -1,0 +1,5 @@
+_target_: src.llm.tree_model.TreeBuilder
+dataset_name: iccad13
+y_cond: 3yeqkd
+features_dir: ./benchmark/llm_bench/${llm.dataset_name}_feature/dppo_feature_by_llm_${llm.y_cond}
+save_report: false

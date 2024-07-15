@@ -1,0 +1,14 @@
+#!/bin/bash
+
+# Set the path to the Python environment
+python=/home/local/eda13/gc29434/miniconda3/envs/dopc/bin/python
+
+
+y_classes=(3 5 7 9)
+
+
+for y_class in "${y_classes[@]}"; do
+    y_cond=$y_class"yeqkd"
+    echo "Using y_cond: $y_cond"
+    $python src/llm_opc.py llm.y_cond=$y_cond logger.aim.repo=./aim_iccad13 logger.aim.experiment=$y_cond
+done

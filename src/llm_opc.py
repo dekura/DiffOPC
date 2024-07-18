@@ -93,6 +93,8 @@ def solve(cfg: DictConfig) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         target, edge_params, vertices_params, metadata, data_idx = data
         evaluater = Evaluater(target, litho, device, cfg.opc.EPE_CHECK_CONSTS)
         assert torch.equal(edge_params, vertices_to_edges(vertices_params, metadata["polygon_ids"])), "Edge params do not match vertices params"
+        opt_edge_params = tree.get_case_opt_edge_params(data_idx)
+        edge_params = opt_edge_params.to(device)
         begin = time.time()
         case_df, case_report = tree.test_by_case(data_idx)
         report_dict = case_report.loc['weighted avg'].to_dict()

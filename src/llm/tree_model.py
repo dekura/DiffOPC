@@ -9,10 +9,13 @@ Description: getting features from LLM or RL results, using model to predict the
 import re
 import os
 import json
+import torch
+import pickle
 import pandas as pd
 from sklearn.metrics import classification_report
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.tree import DecisionTreeClassifier
+from src.llm.utils import get_best_epe_action, get_vertices_by_action, vertices_to_edges
 
 
 
@@ -47,6 +50,7 @@ class TreeBuilder:
                 dataset_name,
                 features_dir,
                 y_cond='5yeqkd',
+                rl_results_dir='./rl_results',
                 save_report=False):
         self.features_dir = features_dir
         self.dataname = dataset_name
@@ -59,6 +63,7 @@ class TreeBuilder:
         self.total_cases = len(self.case_folders)
         self.save_report = save_report
         self.report_dir = f'./report/report_{y_cond}/{self.dataname}'
+        self.rl_results_dir = rl_results_dir
         pattern = r"^\d+"
         match = re.match(pattern, y_cond)
         if match:
@@ -114,6 +119,20 @@ class TreeBuilder:
             # print(f'{model_name} on case {case_id} report: \n{report_df}')
         # print('\n'*3)
         return res_df, report_df
+
+    def get_case_opt_edge_params(self, case_id):
+        base_dir = self.rl_results_dir
+        base_path = f'{base_dir}/case_{case_id}'
+        metadata_path = f'{base_path}/metadata_initial.pkl'
+        action_path, action_name, action_epe = get_best_epe_action(base_path)
+        action = torch.load(action_path, map_location='cpu')
+        metadata = pickle.load(open(metadata_path, 'rb'))
+        action_mask = metadata['action_mask']
+        # init_edge_params = vertices_to_edges(metadata['original_vertices'], metadata['polygon_ids'])
+        # original_measure_points = metadata['epe_points'].clone()
+        opt_vertices, opt_measure_points = get_vertices_by_action(action, action_mask, metadata)
+        opt_edge_params = vertices_to_edges(opt_vertices, metadata['polygon_ids'])
+        return opt_edge_params
 
     def test_all(self):
         self.all_X, self.all_y, all_res = self.get_all_features()

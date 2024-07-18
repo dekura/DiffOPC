@@ -10,23 +10,23 @@ StepSize: 2
 
 OPT: "adam" # 'adam' or 'sgd'
 
-TileSizeX: 2048
-TileSizeY: 2048
-OffsetX: 48
-OffsetY: 48
-ILTSizeX: 2000
-ILTSizeY: 2000
-SEG_LENGTH: 80
-DownScale: 1
-
-# TileSizeX: 2560
-# TileSizeY: 2560
-# OffsetX: 400
-# OffsetY: 400
-# ILTSizeX: 2160
-# ILTSizeY: 2160
+# TileSizeX: 2048
+# TileSizeY: 2048
+# OffsetX: 48
+# OffsetY: 48
+# ILTSizeX: 2000
+# ILTSizeY: 2000
 # SEG_LENGTH: 80
 # DownScale: 1
+
+TileSizeX: 2560
+TileSizeY: 2560
+OffsetX: 400
+OffsetY: 400
+ILTSizeX: 2160
+ILTSizeY: 2160
+SEG_LENGTH: 80
+DownScale: 1
 
 
 # SRAF parameters
